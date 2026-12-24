@@ -1,0 +1,151 @@
+# Kit check PLE di GitHub Actions (repo publik, runner 4 CPU/16 GB).
+# Manual saja: tidak ada trigger push/PR, supaya secret tidak pernah
+# terekspos ke fork dan menit runner tidak terbakar tanpa perintah.
+#
+# Mode build-only (default): validate submission.yaml + build bundle
+# Docker. Tanpa secret model. Hijau di mode ini BUKAN "ready to submit":
+# tahap model/listen/smoke/mcp TIDAK dijalankan (lihat ringkasan run).
+#
+# Mode full: kit check penuh (model, listen, smoke, mcp, artifacts)
+# memakai salinan entry sementara openai-compatible/<model> + secret
+# MODEL_API_KEY. Entry asli tetap google-cloud/claude-opus-5-5 untuk
+# submission; salinan sementara hanya hidup di runner dan tidak di-commit
+# ke repo ini. Tanpa secret/input model, mode full GAGAL dengan jelas.
+name: kit-check
+
+"on":
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "build-only = validate+build tanpa secret; full = kit check penuh (butuh secret MODEL_API_KEY)"
+        type: choice
+        options:
+          - build-only
+          - full
+        default: build-only
+      model_name:
+        description: "Mode full: nama model openai-compatible (mis. claude-haiku-5.5)"
+        type: string
+        default: claude-haiku-5.5
+      model_base_url:
+        description: "Mode full: base URL https provider model, mis. https://contoh.in/v1 (bukan secret)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kit-check
+  cancel-in-progress: false
+
+jobs:
+  kit-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout harness (repo ini)
+        uses: actions/checkout@v4
+        with:
+          path: harness
+
+      - name: Clone google-research/ple
+        uses: actions/checkout@v4
+        with:
+          repository: google-research/ple
+          path: ple
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Info runner dan Docker
+        run: |
+          nproc
+          free -h
+          df -h /
+          docker version
+          docker info --format '{{.ServerVersion}} cpus={{.NCPU}} mem={{.MemTotal}}'
+
+      - name: Kit validate submission.yaml (tanpa Docker, tanpa secret)
+        working-directory: ple
+        run: uv run python -m kit validate ../harness
+
+      - name: Kit build bundle Docker (tanpa secret model)
+        working-directory: ple
+        run: uv run python -m kit build ../harness --rebuild
+
+      - name: Mode full - siapkan entry sementara openai-compatible
+        if: inputs.mode == 'full'
+        env:
+          MODEL_NAME_INPUT: ${{ inputs.model_name }}
+          MODEL_BASE_URL_INPUT: ${{ inputs.model_base_url }}
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MODEL_API_KEY}" ]; then
+            echo "::error::Mode full butuh secret MODEL_API_KEY. Tambahkan di Settings > Secrets and variables > Actions, lalu jalankan ulang. Tahap model/smoke/mcp TIDAK dijalankan."
+            exit 1
+          fi
+          if ! printf '%s' "${MODEL_NAME_INPUT}" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "::error::model_name tidak valid (hanya huruf, angka, titik, strip, underscore)."
+            exit 1
+          fi
+          if ! printf '%s' "${MODEL_BASE_URL_INPUT}" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$'; then
+            echo "::error::model_base_url wajib https publik, mis. https://contoh.in/v1 (isi dari dashboard provider model)."
+            exit 1
+          fi
+          rm -rf harness-local
+          cp -a harness harness-local
+          rm -rf harness-local/.git harness-local/__pycache__ harness-local/tests/__pycache__
+          MODEL_NAME_INPUT="${MODEL_NAME_INPUT}" MODEL_BASE_URL_INPUT="${MODEL_BASE_URL_INPUT}" python3 - <<'PY'
+          import os, pathlib
+          p = pathlib.Path("harness-local/submission.yaml")
+          lines = p.read_text().splitlines()
+          out = []
+          for line in lines:
+              if line.startswith("model_api:"):
+                  out.append("model_api: openai-compatible/" + os.environ["MODEL_NAME_INPUT"])
+                  out.append("model_base_url: " + os.environ["MODEL_BASE_URL_INPUT"])
+              elif line.startswith("model_base_url:"):
+                  continue
+              else:
+                  out.append(line)
+          p.write_text("\n".join(out) + "\n")
+          print(p.read_text())
+          PY
+          cd harness-local
+          git init -q
+          git config user.email "actions@local"
+          git config user.name "github-actions"
+          git add -A
+          git commit -qm "ephemeral local-model entry for kit check"
+
+      - name: Mode full - kit check penuh (model, listen, smoke, mcp, artifacts)
+        if: inputs.mode == 'full'
+        working-directory: ple
+        env:
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+        run: uv run python -m kit check ../harness-local
+
+      - name: Ringkasan jujur
+        if: always()
+        env:
+          MODE_INPUT: ${{ inputs.mode }}
+        run: |
+          {
+            echo "## kit-check mode: ${MODE_INPUT}"
+            if [ "${MODE_INPUT}" = "build-only" ]; then
+              echo "- Dijalankan: kit validate + kit build (Docker)."
+              echo "- TIDAK dijalankan: tahap model, listen, smoke, mcp, artifacts."
+              echo "- Hijau di sini BUKAN ready to submit. Lanjut mode full setelah secret MODEL_API_KEY masuk."
+            else
+              echo "- Dijalankan: validate + build + kit check penuh pada entry sementara openai-compatible."
+              echo "- Entry submission asli tetap google-cloud/claude-opus-5-5."
+              echo "- Peringatan artifacts kosong (belum ada artifacts/) itu wajar sebelum artifacts-subset jalan."
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"

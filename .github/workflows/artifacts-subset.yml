@@ -1,0 +1,266 @@
+# Artifacts subset PLE: eval/run.py per task (matrix, maks 4 paralel).
+# Manual saja. Secret hanya dirujuk sebagai secrets.HF_TOKEN dan
+# secrets.MODEL_API_KEY; nilainya tidak ada di file ini dan tidak dicetak.
+#
+# Upload HANYA artifacts hasil harness + ringkasan skor. Folder task
+# mentah dari dataset gated (run-out/tasks, transcript, log harbor)
+# TIDAK pernah di-upload: artifact run repo publik bisa diunduh orang lain.
+#
+# Entry asli tetap google-cloud/claude-opus-5-5. Run lokal memakai
+# salinan sementara openai-compatible/<model> di runner (tidak di-commit
+# ke repo ini), sesuai docs/models.md "your own model (local runs only)".
+# Judge rubric/checks-judge memakai endpoint model yang sama
+# (JUDGE_BASE_URL/JUDGE_API_KEY/JUDGE_MODEL): skor judge bersifat
+# pendekatan, bukan skor leaderboard Claude Opus 5.5.
+name: artifacts-subset
+
+"on":
+  workflow_dispatch:
+    inputs:
+      tasks:
+        description: "Task id dipisah koma, mulai 1 task checks terkecil dulu"
+        type: string
+        default: data-center-site-model
+      model_name:
+        description: "Nama model openai-compatible (mis. claude-haiku-5.5)"
+        type: string
+        default: claude-haiku-5.5
+      model_base_url:
+        description: "Base URL https provider model, mis. https://contoh.in/v1 (bukan secret)"
+        type: string
+        default: ""
+      attempts:
+        description: "Percobaan per task bila evaluator gagal (hemat kuota: 1)"
+        type: choice
+        options:
+          - "1"
+          - "2"
+          - "3"
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: artifacts-subset
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.parse.outputs.matrix }}
+    steps:
+      - name: Parse dan validasi daftar task
+        id: parse
+        env:
+          TASKS_INPUT: ${{ inputs.tasks }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "${GITHUB_OUTPUT}"
+          import json, os, re, sys
+          raw = os.environ["TASKS_INPUT"]
+          tasks = [t.strip() for t in raw.split(",") if t.strip()]
+          if not tasks:
+              sys.exit("tasks kosong")
+          if len(tasks) > 8:
+              sys.exit("maks 8 task per dispatch (hemat kuota model dan runner)")
+          for t in tasks:
+              if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", t):
+                  sys.exit(f"task id tidak valid: {t!r}")
+          if len(set(tasks)) != len(tasks):
+              sys.exit("task id duplikat")
+          print("matrix=" + json.dumps({"task": tasks}))
+          PY
+
+  run-task:
+    needs: prepare
+    runs-on: ubuntu-latest
+    # Di bawah batas job 6 jam: build image + run + grading + upload
+    # harus selesai sebelum 330 menit.
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Checkout harness (repo ini)
+        uses: actions/checkout@v4
+        with:
+          path: harness
+
+      - name: Clone google-research/ple
+        uses: actions/checkout@v4
+        with:
+          repository: google-research/ple
+          path: ple
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Pasang Harbor 0.20.0 (syarat eval/run.py)
+        run: |
+          uv tool install harbor==0.20.0 --with websockets
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+
+      - name: Cek secret dan input model (nilai tidak dicetak)
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+          MODEL_NAME_INPUT: ${{ inputs.model_name }}
+          MODEL_BASE_URL_INPUT: ${{ inputs.model_base_url }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HF_TOKEN}" ]; then
+            echo "::error::Secret HF_TOKEN belum ada. Tambahkan token Read Hugging Face di Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if [ -z "${MODEL_API_KEY}" ]; then
+            echo "::error::Secret MODEL_API_KEY belum ada. Tambahkan kunci provider model di Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if ! printf '%s' "${MODEL_NAME_INPUT}" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "::error::model_name tidak valid (hanya huruf, angka, titik, strip, underscore)."
+            exit 1
+          fi
+          if ! printf '%s' "${MODEL_BASE_URL_INPUT}" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$'; then
+            echo "::error::model_base_url wajib https publik, mis. https://contoh.in/v1 (isi dari dashboard provider model)."
+            exit 1
+          fi
+          echo "Secret dan input model: ada (nilai tidak ditampilkan)."
+          df -h /
+          docker version --format 'docker server {{.Server.Version}}'
+
+      - name: Siapkan entry sementara openai-compatible
+        env:
+          MODEL_NAME_INPUT: ${{ inputs.model_name }}
+          MODEL_BASE_URL_INPUT: ${{ inputs.model_base_url }}
+        run: |
+          set -euo pipefail
+          rm -rf harness-local
+          cp -a harness harness-local
+          rm -rf harness-local/.git harness-local/__pycache__ harness-local/tests/__pycache__
+          MODEL_NAME_INPUT="${MODEL_NAME_INPUT}" MODEL_BASE_URL_INPUT="${MODEL_BASE_URL_INPUT}" python3 - <<'PY'
+          import os, pathlib
+          p = pathlib.Path("harness-local/submission.yaml")
+          lines = p.read_text().splitlines()
+          out = []
+          for line in lines:
+              if line.startswith("model_api:"):
+                  out.append("model_api: openai-compatible/" + os.environ["MODEL_NAME_INPUT"])
+                  out.append("model_base_url: " + os.environ["MODEL_BASE_URL_INPUT"])
+              elif line.startswith("model_base_url:"):
+                  continue
+              else:
+                  out.append(line)
+          p.write_text("\n".join(out) + "\n")
+          print(p.read_text())
+          PY
+          cd harness-local
+          git init -q
+          git config user.email "actions@local"
+          git config user.name "github-actions"
+          git add -A
+          git commit -qm "ephemeral local-model entry for artifacts subset"
+
+      - name: Eval subset 1 task (download gated via HF_TOKEN, grading, export artifacts)
+        id: eval
+        working-directory: ple
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+          JUDGE_BASE_URL: ${{ inputs.model_base_url }}
+          JUDGE_API_KEY: ${{ secrets.MODEL_API_KEY }}
+          JUDGE_MODEL: ${{ inputs.model_name }}
+          TASK_ID: ${{ matrix.task }}
+          ATTEMPTS_INPUT: ${{ inputs.attempts }}
+        run: |
+          set +e
+          uv run python eval/run.py ../harness-local \
+            --tasks "${TASK_ID}" \
+            --trials 1 \
+            --attempts "${ATTEMPTS_INPUT}" \
+            --out ../run-out
+          code=$?
+          echo "exit_code=${code}" >> "${GITHUB_OUTPUT}"
+          echo "eval/run.py exit code: ${code} (0=sukses terukur, 1=ada task tak terukur/artifacts tak usable)"
+          exit 0
+
+      - name: Kumpulkan hanya artifacts + ringkasan skor (tanpa input task gated)
+        if: always()
+        env:
+          TASK_ID: ${{ matrix.task }}
+          EVAL_EXIT: ${{ steps.eval.outputs.exit_code }}
+        run: |
+          set -euo pipefail
+          dest="upload/${TASK_ID}"
+          mkdir -p "${dest}"
+          # Artifacts resmi hasil export eval (deliverable harness + manifest).
+          if [ -d harness-local/artifacts ]; then
+            cp -a harness-local/artifacts "${dest}/artifacts"
+          fi
+          if [ -d run-out/artifacts ] && [ ! -d "${dest}/artifacts" ]; then
+            cp -a run-out/artifacts "${dest}/artifacts"
+          fi
+          # Ringkasan skor saja. JANGAN salin run-out/tasks (input gated),
+          # attempt*/jobs (transcript), atau harbor.log.
+          for f in results.json export.json; do
+            if [ -f "run-out/${f}" ]; then
+              cp "run-out/${f}" "${dest}/${f}"
+            fi
+          done
+          TASK_ID="${TASK_ID}" EVAL_EXIT="${EVAL_EXIT:-}" python3 - <<'PY'
+          import json, os, pathlib
+          task = os.environ["TASK_ID"]
+          dest = pathlib.Path("upload") / task
+          lines = [f"# Skor subset: {task}", "",
+                   f"- eval/run.py exit code: {os.environ.get('EVAL_EXIT') or 'tidak tercatat'}"]
+          results = dest / "results.json"
+          if results.exists():
+              try:
+                  data = json.loads(results.read_text())
+                  lines.append("- results.json terlampir (skor/status/token per task).")
+                  lines.append("")
+                  lines.append("```json")
+                  lines.append(json.dumps(data, indent=2)[:8000])
+                  lines.append("```")
+              except Exception as exc:
+                  lines.append(f"- results.json ada tapi gagal dibaca: {exc}")
+          else:
+              lines.append("- results.json TIDAK ada: run gagal sebelum hasil tertulis. Cek log step eval.")
+          if (dest / "artifacts").exists():
+              lines.append("- artifacts/ terlampir: deliverable harness untuk task ini.")
+          else:
+              lines.append("- artifacts/ TIDAK ada: belum ada deliverable ter-export.")
+          (dest / "SCORE-SUMMARY.md").write_text("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
+          echo "Isi upload (cek tidak ada folder tasks/transcript):"
+          find upload -type f | sort
+          du -sh upload
+
+      - name: Upload artifacts + ringkasan skor
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ple-artifacts-${{ matrix.task }}
+          path: upload/${{ matrix.task }}
+          if-no-files-found: warn
+          retention-days: 3
+
+      - name: Gerbang jujur - gagalkan job bila eval gagal
+        if: always()
+        env:
+          EVAL_EXIT: ${{ steps.eval.outputs.exit_code }}
+        run: |
+          if [ "${EVAL_EXIT}" != "0" ]; then
+            echo "::error::eval/run.py exit code ${EVAL_EXIT:-tidak tercatat}. Artifacts/ringkasan tetap di-upload di atas untuk diperiksa; job ini dinyatakan GAGAL, bukan lolos palsu."
+            exit 1
+          fi
+          echo "eval/run.py sukses terukur untuk task ini."
