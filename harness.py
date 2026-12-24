@@ -42,10 +42,30 @@ MODEL = os.environ.get("MODEL_NAME", "claude-opus-5-5")
 EFFORT = os.environ.get("REASONING_EFFORT") or (
     "max" if any(m in MODEL.lower() for m in ("claude", "glm", "gpt-6"))
     else "high")
-MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "32000"))
-RESULT_CHARS = 20_000
+MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "16000"))
+# Tool results are clipped hard and old ones compacted away (see
+# _compact): phase 3 prompts reached 25-28k tokens/call by resending
+# full tool output and ledger every call.
+RESULT_CHARS = int(os.environ.get("HARNESS_RESULT_CHARS", "6000"))
+PROMPT_CHAR_BUDGET = int(os.environ.get("HARNESS_PROMPT_CHAR_BUDGET",
+                                        "48000"))
 RETRY_WAITS = (5, 15, 30, 60, 120)
 MAX_NUDGES = 3
+# Hard per-stage ceilings: (model calls, tool calls, output tokens/call).
+# The planner ceiling is the phase-3 fix -- 11 planner calls burned the
+# whole 200k cap and the worker never started. record_evidence counts
+# as a tool call like any other. Env: HARNESS_<STAGE>_MAX_CALLS,
+# HARNESS_<STAGE>_MAX_TOOL_CALLS, HARNESS_<STAGE>_MAX_OUTPUT.
+STAGE_LIMITS = {"plan": (8, 24, 4000), "work": (60, 240, 16000),
+                "verify": (12, 36, 3000), "fix": (30, 120, 16000)}
+
+
+def stage_limits(stage: str) -> tuple[int, int, int]:
+    calls, tools, output = STAGE_LIMITS.get(stage, STAGE_LIMITS["work"])
+    prefix = f"HARNESS_{stage.upper()}_"
+    return (budget_mod._env_int(prefix + "MAX_CALLS", calls),
+            budget_mod._env_int(prefix + "MAX_TOOL_CALLS", tools),
+            budget_mod._env_int(prefix + "MAX_OUTPUT", output))
 CONTEXT_FULL = re.compile(
     r"context.?(length|window)|prompt is too long|maximum prompt length"
     r"|exceed[^.]{0,40}(token|context)", re.I)
@@ -77,11 +97,28 @@ class State:
         self.index = clauses.ClauseIndex()
         self.index_ready = False
         self.budget = budget_mod.Budget(session.time_left())
+        self.tokens = budget_mod.TokenBudget.from_limits(
+            getattr(session, "limits", None))
         self.plan = ""
         self.summary = ""
         self.fix_round = 0
+        self.deliverables: list[str] = []
+        self.seeded: set[str] = set()  # placeholders we may refresh
         self.mcp_tools: list[dict] = []
         self.mcp_routes: dict[str, tuple[str, str]] = {}
+
+    async def seed_deliverables(self) -> None:
+        """Early partial deliverable(s), refreshed at checkpoints."""
+        if not self.deliverables:
+            return
+        seeded = await checkpoint.seed_deliverables(
+            self.session, self.session.workdir, self.deliverables,
+            self.plan, self.ledger.entries, refresh=set(self.seeded))
+        new = [p for p in seeded if p not in self.seeded]
+        self.seeded.update(seeded)
+        if new:
+            await self.session.log(
+                f"seeded partial deliverable(s): {', '.join(new)}")
 
     async def checkpoint(self, stage: str) -> None:
         state = checkpoint.make_state(
@@ -100,6 +137,7 @@ class State:
                                          self.session.workdir, state)
         except (bridge.TaskError, bridge.Cancelled):
             pass  # checkpointing must never kill the run
+        await self.seed_deliverables()
 
     async def clause_lookup(self, query: str) -> str:
         if not _toggle("HARNESS_CLAUSE_LOOKUP"):
@@ -131,9 +169,10 @@ WRITE = _tool("write_file", "Create or overwrite a file; parent folders are crea
               {"path": _STR, "content": _STR}, ["path", "content"])
 RECORD_EVIDENCE = _tool(
     "record_evidence",
-    "Record a numeric claim in the evidence ledger BEFORE it appears in "
-    "any deliverable or summary. Unsourced claims are refused and the "
-    "final summary is gated against this ledger.",
+    "Record a numeric claim ONCE in the evidence ledger BEFORE it "
+    "appears in any deliverable or summary. Duplicates are merged and "
+    "waste a call; unsourced claims are refused and the final summary "
+    "is gated against this ledger.",
     {"claim": _STR, "value": _NUM, "unit": _STR, "source": _STR,
      "locator": _STR, "method": {"type": "string",
                                  "enum": list(ledger_mod.METHODS)}},
@@ -184,13 +223,22 @@ async def dispatch(state: State, name: str, args: dict) -> str:
         if name == "write_file":
             size = await session.write_file(str(args["path"]),
                                             str(args["content"]))
+            # Real worker output replaces our placeholder: stop
+            # refreshing it at checkpoints.
+            written = str(args["path"])
+            state.seeded = {p for p in state.seeded
+                            if not (written.endswith(p)
+                                    or p.endswith(written))}
             return f"wrote {size} bytes to {args['path']}"
         if name == "record_evidence":
-            entry_id = state.ledger.add(
+            entry_id, created = state.ledger.add_entry(
                 claim=args.get("claim", ""), value=args.get("value"),
                 unit=args.get("unit", ""), source=args.get("source", ""),
                 locator=args.get("locator", ""),
                 method=args.get("method", "computed"))
+            if not created:
+                return (f"duplicate of {entry_id}: already recorded. "
+                        "Do not record it again; move on.")
             return f"recorded {entry_id} in the evidence ledger"
         if name == "check_units":
             if not _toggle("HARNESS_UNIT_CHECK"):
@@ -308,9 +356,9 @@ async def mcp_call(state: State, url: str, tool_name: str, args: dict) -> str:
 
 
 # ------------------------------------------------------------- agent loop
-PLANNER = """You plan an engineering task another engineer will carry out in a Linux container with no internet. Inspect the task files with your tools (bash starts in {workdir}); do not create or change files. Use lookup_clause to find the governing code clauses in the task documents and record_evidence for every given numeric datum (source = file, locator = page/clause/table). Then reply with the plan: each deliverable with exact path and format, required contents, data and method, clauses that govern it, and how to verify each key number."""
+PLANNER = """You plan an engineering task another engineer will carry out in a Linux container with no internet. Inspect the task files with your tools (bash starts in {workdir}); do not create or change files. You have a HARD call budget (stated in the task message): batch independent tool calls in one reply, keep tool output small (grep/head, never cat whole files), record_evidence ONCE per given numeric datum (source = file, locator = page/clause/table/JSON pointer), and stop exploring in time to write the plan -- a partial plan on time beats perfect exploration with no plan. Use lookup_clause for governing clauses. Then reply with the plan: each deliverable with exact path and format, required contents, data and method, clauses that govern it, and how to verify each key number."""
 
-WORKER = """You are an expert engineer working in a Linux container with no internet; bash starts in {workdir}. Follow the plan, correcting it where the files show it is wrong. Rules that are enforced deterministically: (1) record_evidence for EVERY numeric claim before it appears in a deliverable or your summary, with source + locator -- unsourced numbers fail the final gate; (2) cite code clauses found via lookup_clause (document + clause id), never from memory; (3) run check_units on every derived quantity; (4) compute with code, not by hand; (5) write a first version of each deliverable early, then improve it, so a timeout still leaves a graded partial. Re-open each deliverable to check it. Finish by replying without a tool call: a short summary of each deliverable, its path, and the key results (only numbers already in the evidence ledger)."""
+WORKER = """You are an expert engineer working in a Linux container with no internet; bash starts in {workdir}. Follow the plan, correcting it where the files show it is wrong. Keep tool output small (grep/head/tail, never cat whole large files) and batch independent calls. Rules that are enforced deterministically: (1) record_evidence ONCE for EVERY numeric claim before it appears in a deliverable or your summary, with source + locator -- unsourced numbers fail the final gate, duplicates waste calls; (2) cite code clauses found via lookup_clause (document + clause id), never from memory; (3) run check_units on every derived quantity; (4) compute with code, not by hand; (5) a partial placeholder deliverable is already seeded -- overwrite it with a first real version early, then improve it, so a timeout still leaves a graded partial. Re-open each deliverable to check it. Finish by replying without a tool call: a short summary of each deliverable, its path, and the key results (only numbers already in the evidence ledger)."""
 
 VERIFIER = """You check an engineer's work in a Linux container (bash starts in {workdir}). You get the task, the plan, the summary, and the evidence ledger. Open every deliverable and check path, format, completeness, and key numbers (recompute; use check_units and lookup_clause). Do not create or change files. If everything holds, reply with the single word PASS. Otherwise reply with a numbered list of gaps, each prefixed with a taxonomy tag like [unit_error], [wrong_clause], [unsupported_claim], [missing_deliverable], [arithmetic], [misread_callout], [premature_stop], specific enough to fix."""
 
@@ -328,40 +376,157 @@ def _marked(messages: list[dict]) -> list[dict]:
     return out
 
 
+def _message_chars(message: dict) -> int:
+    total = len(str(message.get("content") or ""))
+    for call in message.get("tool_calls") or []:
+        total += len(str((call.get("function") or {}).get("arguments")
+                         or ""))
+    return total
+
+
+def estimate_prompt_tokens(messages: list[dict],
+                           tools: list[dict] | None = None) -> int:
+    """Rough prompt size (chars/4) for budget decisions before a call."""
+    chars = sum(_message_chars(m) for m in messages)
+    if tools:
+        chars += len(json.dumps(tools))
+    return chars // 4 + 64
+
+
+def _compact(messages: list[dict],
+             char_budget: int = PROMPT_CHAR_BUDGET) -> bool:
+    """Shrink history so prompt/call stays far below phase-3 levels.
+
+    Old tool results are capped aggressively (the last four stay
+    fuller), old write_file arguments -- whole deliverables resent
+    every call -- are stubbed, and if the history is still over the
+    char budget the oldest tool results collapse to a stub line.
+    System + task messages are never touched. Returns True if
+    anything was cut.
+    """
+    changed = False
+    tool_idx = [n for n, m in enumerate(messages)
+                if m.get("role") == "tool"]
+    keep_full = set(tool_idx[-4:])
+    for n, message in enumerate(messages):
+        if n < 2:
+            continue
+        if message.get("role") == "tool" and n not in keep_full:
+            content = str(message.get("content") or "")
+            if len(content) > 2500:
+                message["content"] = (
+                    content[:2500]
+                    + f"\n[... trimmed {len(content) - 2500} chars; "
+                      "re-read the file if needed]")
+                changed = True
+        for call in message.get("tool_calls") or []:
+            fn = call.get("function") or {}
+            args = str(fn.get("arguments") or "")
+            if len(args) > 1200 and n < len(messages) - 2:
+                fn["arguments"] = '{"_trimmed": true}'
+                changed = True
+    total = sum(_message_chars(m) for m in messages)
+    for n in tool_idx:
+        if total <= char_budget:
+            break
+        content = str(messages[n].get("content") or "")
+        if len(content) <= 400:
+            continue
+        stub = (content[:300]
+                + f"\n[... tool result compacted, {len(content)} chars "
+                  "originally; re-run/re-read if needed]")
+        total -= len(content) - len(stub)
+        messages[n]["content"] = stub
+        changed = True
+    return changed
+
+
 def _shorten(messages: list[dict]) -> bool:
-    long = [n for n, m in enumerate(messages)
-            if m.get("role") == "tool" and len(str(m.get("content", ""))) > 2000]
-    if not long:
-        return False
-    for n in long[:max(1, len(long) // 2)]:
-        messages[n]["content"] = (str(messages[n]["content"])[:1000]
-                                  + "\n[... cut to save context]")
-    return True
+    """Context-full recovery: compact harder than the routine pass."""
+    return _compact(messages, char_budget=PROMPT_CHAR_BUDGET // 2)
 
 
 async def agent(state: State, messages: list[dict], tools: list[dict],
-                wrap_remaining: float, final: bool = False) -> str:
-    """Tool-calling loop until the model answers or the stage wraps up."""
+                wrap_remaining: float, final: bool = False,
+                stage: str = "work", on_batch=None) -> str:
+    """Tool-calling loop with hard call/tool/token ceilings per stage.
+
+    The loop ends -- with one final no-tools wrap-up call if the token
+    budget affords it, otherwise with whatever partial text exists --
+    when ANY ceiling is hit: model calls, tool calls (record_evidence
+    included), the stage's cumulative token cap, or the time wrap
+    threshold. That forced transition is what phase 3 lacked: the
+    planner looped on duplicate evidence until the global cap killed
+    the run before the worker ever started.
+    """
     session = state.session
     client = get_client()
+    max_calls, max_tools, stage_output = stage_limits(stage)
     nudges, head, waits = 0, "", iter(RETRY_WAITS)
+    calls = tools_used = 0
+    forced = warned = False
     while True:
+        _compact(messages)
         left = session.time_left()
-        wrap_up = left is not None and left < wrap_remaining
-        if wrap_up and messages[-1:] != [WRAP_UP]:
+        time_wrap = left is not None and left < wrap_remaining
+        limit = ""
+        if calls >= max_calls:
+            limit = f"{stage} model-call limit {max_calls} reached"
+        elif tools_used >= max_tools:
+            limit = f"{stage} tool-call limit {max_tools} reached"
+        elif state.tokens.stage_exhausted(stage):
+            limit = (f"{stage} token ceiling "
+                     f"{state.tokens.stage_cap(stage):,} reached "
+                     f"(spent {state.tokens.spent:,})")
+        if limit and not forced:
+            forced = True
+            await session.log(f"forced transition: {limit}")
+            state.failures.record(limit, stage=stage,
+                                  category="premature_stop")
+            messages.append({"role": "user", "content":
+                             f"Budget limit: {limit}. Stop exploring "
+                             "and reply NOW with your best answer from "
+                             "what you already have. No more tool calls."})
+        wrap_up = time_wrap or forced
+        if time_wrap and not forced and messages[-1:] != [WRAP_UP]:
             note = state.budget.escalation_note(left)
             messages.append({"role": "user", "content":
                              (note + " " if note else "") + WRAP_UP["content"]})
+        est_prompt = estimate_prompt_tokens(messages, tools)
+        wanted = min(stage_output, MAX_OUTPUT_TOKENS,
+                     2500 if wrap_up else stage_output)
+        afford = state.tokens.affordable_output(
+            stage, est_prompt, wanted, final=wrap_up)
+        if afford < 256:
+            if not wrap_up:
+                # Stage ceiling cannot fund this call; fall through to
+                # the forced wrap-up, which may use the global remainder.
+                forced = True
+                await session.log(
+                    f"forced transition: {stage} token ceiling cannot "
+                    f"fund next call (est prompt {est_prompt:,})")
+                messages.append({"role": "user", "content":
+                                 "Token budget for this stage is spent. "
+                                 "Reply NOW with your best answer from "
+                                 "what you already have. No tool calls."})
+                continue
+            await session.log(
+                f"{stage}: token budget cannot fund wrap-up call "
+                f"(est prompt {est_prompt:,}, remaining "
+                f"{state.tokens.remaining():,}); returning partial")
+            return head
         timeout = None
         if left is not None:
-            timeout = min(240.0, left) if wrap_up else max(1.0, left - wrap_remaining)
+            timeout = min(240.0, left) if wrap_up else max(
+                1.0, left - wrap_remaining)
+        calls += 1  # attempts count: retries must not bypass the cap
         try:
             reply = await asyncio.wait_for(
                 client.chat.completions.create(
                     model=MODEL, messages=_marked(messages), tools=tools,
                     tool_choice="none" if wrap_up else "auto",
                     reasoning_effort=EFFORT,
-                    max_completion_tokens=MAX_OUTPUT_TOKENS),
+                    max_completion_tokens=afford),
                 timeout)
         except asyncio.TimeoutError:
             if wrap_up:
@@ -382,14 +547,22 @@ async def agent(state: State, messages: list[dict], tools: list[dict],
             await asyncio.sleep(wait)
             continue
         waits = iter(RETRY_WAITS)
-        if getattr(reply, "usage", None):
-            details = getattr(reply.usage, "prompt_tokens_details", None)
-            await session.usage(MODEL, reply.usage.prompt_tokens,
-                                reply.usage.completion_tokens,
-                                getattr(details, "cached_tokens", 0) or 0)
         message = reply.choices[0].message
         cut = reply.choices[0].finish_reason == "length"
         text = head + (message.content or "")
+        usage = getattr(reply, "usage", None)
+        if usage:
+            details = getattr(usage, "prompt_tokens_details", None)
+            state.tokens.record(stage, usage.prompt_tokens,
+                                usage.completion_tokens)
+            await session.usage(MODEL, usage.prompt_tokens,
+                                usage.completion_tokens,
+                                getattr(details, "cached_tokens", 0) or 0)
+        else:
+            # No usage from the provider: charge the estimate so the
+            # budget still binds instead of silently not existing.
+            state.tokens.record(stage, est_prompt,
+                                max(1, len(text) // 4))
         if final and text:
             session.final_message = text
         turn = message.model_dump(exclude_none=True)
@@ -409,18 +582,34 @@ async def agent(state: State, messages: list[dict], tools: list[dict],
         for call in turn["tool_calls"]:
             fn = call["function"]
             await session.log(f"{fn['name']} {str(fn.get('arguments'))[:200]}")
-            try:
-                args = json.loads(fn.get("arguments") or "{}")
-                if not isinstance(args, dict):
-                    raise TypeError("arguments are not a JSON object")
-                fn["arguments"] = json.dumps(args)
-            except (TypeError, ValueError) as exc:
-                fn["arguments"] = "{}"
-                content = f"error: arguments are not a JSON object ({exc}); resend"
+            if tools_used >= max_tools:
+                content = (f"error: {stage} tool-call limit {max_tools} "
+                           "reached; reply with your answer now")
             else:
-                content = await dispatch(state, fn["name"], args)
+                tools_used += 1  # record_evidence counts too
+                try:
+                    args = json.loads(fn.get("arguments") or "{}")
+                    if not isinstance(args, dict):
+                        raise TypeError("arguments are not a JSON object")
+                    fn["arguments"] = json.dumps(args)
+                except (TypeError, ValueError) as exc:
+                    fn["arguments"] = "{}"
+                    content = f"error: arguments are not a JSON object ({exc}); resend"
+                else:
+                    content = await dispatch(state, fn["name"], args)
             messages.append({"role": "tool", "tool_call_id": call["id"],
                              "content": content})
+        if on_batch is not None:
+            await on_batch()
+        if not warned and not forced and (
+                calls >= max(1, int(max_calls * 0.75))
+                or tools_used >= max(1, int(max_tools * 0.75))):
+            warned = True
+            messages.append({"role": "user", "content":
+                             f"Budget warning: {stage} has used {calls}/"
+                             f"{max_calls} model calls and {tools_used}/"
+                             f"{max_tools} tool calls. Finish soon; do "
+                             "not re-record evidence or re-read files."})
 
 
 def _conversation(system: str, session, prompt: str) -> list[dict]:
@@ -441,7 +630,17 @@ async def solve(session) -> str:
     state = State(session)
     budget = state.budget
     await session.log(budget.allocation_table())
+    await session.log(state.tokens.table())
     task = session.instruction
+    batches = {"n": 0}
+
+    async def on_batch() -> None:
+        # Refresh checkpoint + seeded partial deliverable regularly
+        # during work, not only at stage ends: a timeout mid-work
+        # must still leave a current partial file behind.
+        batches["n"] += 1
+        if batches["n"] % 6 == 0:
+            await state.checkpoint("working")
 
     # Resume: same-session checkpoint with plan+summary skips replanning.
     resumed = await checkpoint.load_remote(session, session.workdir)
@@ -453,23 +652,50 @@ async def solve(session) -> str:
         state.failures = failures.FailureLog.from_dict(resumed.get("failures"))
         session.final_message = state.summary
         await session.log("resumed from checkpoint at verification stage")
+        state.deliverables = checkpoint.extract_deliverable_paths(
+            state.plan, task)
+        await state.seed_deliverables()
         work = _conversation(
             WORKER, session,
-            f"{task}\n\n## Plan\n{state.plan}\n\n## Previous summary\n"
-            f"{state.summary}\n\nYou are resuming; fix gaps the reviewer "
-            "raises and keep the evidence ledger complete.")
+            f"{task}\n\n## Plan\n{state.plan[:12000]}\n\n"
+            f"## Previous summary\n{state.summary[:6000]}\n\n"
+            "You are resuming; fix gaps the reviewer raises and keep "
+            "the evidence ledger complete.")
     else:
+        plan_calls, plan_tools, _ = stage_limits("plan")
         state.plan = await agent(
-            state, _conversation(PLANNER, session, task), PLANNER_TOOLS,
-            budget.wrap_threshold("plan"))
+            state,
+            _conversation(PLANNER, session,
+                          f"{task}\n\n[Planner budget: at most "
+                          f"{plan_calls} model calls and {plan_tools} "
+                          "tool calls, then you must reply with the "
+                          "plan. Batch calls; record each datum once.]"),
+            PLANNER_TOOLS, budget.wrap_threshold("plan"), stage="plan")
+        if len(state.plan.strip()) < 200:
+            # Forced transition with no usable plan text: synthesise a
+            # partial plan from the ledger so the worker still starts
+            # (phase 3 died here with no deliverable at all).
+            state.plan = (
+                "Partial plan (planner budget exhausted; verify "
+                "against the task files before relying on it).\n\n"
+                "Deliverables: as named in the task instruction; "
+                "write a first version of each immediately, then "
+                "improve.\n\nEvidence recorded while planning:\n"
+                + state.ledger.render_compact(4000))
+            await session.log("planner returned no usable plan; "
+                              "synthesised partial plan from ledger")
         await session.log(f"plan: {state.plan[:1000]}")
+        state.deliverables = checkpoint.extract_deliverable_paths(
+            state.plan, task)
+        await state.seed_deliverables()
         await state.checkpoint("planned")
         await discover_mcp(state)
         work = _conversation(WORKER, session,
-                             f"{task}\n\n## Plan\n{state.plan}")
+                             f"{task}\n\n## Plan\n{state.plan[:12000]}")
         state.summary = await agent(
             state, work, WORKER_TOOLS + state.mcp_tools,
-            budget.wrap_threshold("work"), final=True)
+            budget.wrap_threshold("work"), final=True, stage="work",
+            on_batch=on_batch)
         await state.checkpoint("worked")
 
     # Verify before done: deterministic gate first, then model verifier,
@@ -489,17 +715,26 @@ async def solve(session) -> str:
         if gaps:
             verdict = "\n".join(f"{i}. {g}" for i, g in enumerate(gaps, 1))
             await session.log(f"deterministic gate refused done:\n{verdict[:1500]}")
+        elif state.tokens.stage_exhausted("verify"):
+            await session.log("token budget: verifier stage ceiling "
+                              "reached; deterministic gate only")
+            break
         else:
-            review = (f"## Task\n{task}\n\n## Plan\n{state.plan}\n\n"
-                      f"## Summary\n{state.summary}\n\n## Evidence ledger\n"
-                      f"{state.ledger.render()}")
+            review = (f"## Task\n{task}\n\n## Plan\n"
+                      f"{state.plan[:8000]}\n\n## Summary\n"
+                      f"{state.summary[:6000]}\n\n## Evidence ledger\n"
+                      f"{state.ledger.render_compact(3000)}")
             verdict = await agent(
                 state, _conversation(VERIFIER, session, review),
-                VERIFIER_TOOLS, budget.wrap_threshold("verify"))
+                VERIFIER_TOOLS, budget.wrap_threshold("verify"),
+                stage="verify")
             await session.log(f"verifier: {verdict[:1000]}")
             if verdict.strip("*_. \r\n\t").upper() in ("", "PASS"):
                 break
         if not budget.can_start("fix", session.time_left()):
+            break
+        if state.tokens.stage_exhausted("fix"):
+            await session.log("token budget: no fix round funded")
             break
         for line in verdict.splitlines():
             if line.strip():
@@ -507,15 +742,24 @@ async def solve(session) -> str:
         state.fix_round += 1
         work.append({"role": "user", "content":
                      "A reviewer checked your deliverables and found these "
-                     f"gaps:\n{verdict}\n\nFix them (record_evidence for any "
-                     "new number), then reply with your updated summary."})
+                     f"gaps:\n{verdict[:4000]}\n\nFix them "
+                     "(record_evidence for any new number), then reply "
+                     "with your updated summary."})
         fixed = await agent(state, work, WORKER_TOOLS + state.mcp_tools,
-                            budget.wrap_threshold("fix"), final=True)
+                            budget.wrap_threshold("fix"), final=True,
+                            stage="fix", on_batch=on_batch)
         state.summary = fixed or state.summary
         await state.checkpoint(f"fix-{state.fix_round}")
 
     await state.checkpoint("done")
     await session.log(state.failures.summary())
+    await session.log(state.tokens.summary())
     final = state.summary or session.final_message
+    if not final:
+        final = ("Partial result: no worker summary was produced; "
+                 "seeded partial deliverable(s) and checkpoint are "
+                 "in the container.\n\n"
+                 + state.ledger.render_compact(3000))
     return (f"{final}\n\nEvidence ledger: {len(state.ledger.entries)} "
-            f"sourced numeric claims. {state.failures.summary()}.")
+            f"sourced numeric claims. {state.failures.summary()}. "
+            f"{state.tokens.summary()}.")

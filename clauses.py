@@ -12,7 +12,9 @@ into the evidence ledger as source + locator.
 
 from __future__ import annotations
 
+import json
 import math
+import posixpath
 import re
 import shlex
 from collections import Counter
@@ -28,7 +30,7 @@ _STOP = frozenset(
     "the a an of to in for and or is are be shall should with by at on "
     "from as it this that when where which".split())
 _TEXT_EXTS = ("txt", "md", "csv", "json", "yaml", "yml", "xml", "html",
-              "rst", "tex", "py")
+              "rst", "tex", "py", "ifc")
 MAX_FILES = 80
 MAX_DOC_CHARS = 400_000
 MAX_CHUNK_CHARS = 2_400
@@ -46,11 +48,70 @@ class ClauseIndex:
 
     # -- indexing -------------------------------------------------------
     def add_document(self, name: str, text: str) -> int:
-        """Index one document; returns the number of chunks added."""
+        """Index one document; returns the number of chunks added.
+
+        JSON briefs (e.g. ``agent_view.json``) are parsed, not indexed
+        raw: long string values -- the binding brief text -- become
+        their own documents keyed by JSON pointer, and scalar leaves
+        become ``pointer = value`` lines, so a lookup can cite
+        ``agent_view.json#/brief_document`` clause 4.2 or
+        ``#/program/0/sound_power_db``. Phase 3 indexed 0 documents
+        for exactly such a task and the lookup never fired.
+        """
         text = (text or "")[:MAX_DOC_CHARS]
         if not text.strip():
             return 0
+        if name.lower().endswith(".json") or text.lstrip()[:1] in "{[":
+            try:
+                data = json.loads(text)
+            except ValueError:
+                data = None
+            if isinstance(data, (dict, list)):
+                self.documents.append(name)
+                return self._add_json(name, data)
         self.documents.append(name)
+        return self._add_text(name, text)
+
+    def _add_json(self, name: str, data) -> int:
+        chunks = 0
+        scalars: list[str] = []
+
+        def walk(node, pointer: str) -> None:
+            nonlocal chunks
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    walk(value, f"{pointer}/{key}")
+            elif isinstance(node, list):
+                for i, value in enumerate(node):
+                    walk(value, f"{pointer}/{i}")
+            elif isinstance(node, str) and len(node) >= 200:
+                # Binding brief/spec text embedded in JSON: index it
+                # like a document so clause headings inside it work.
+                chunks += self._add_text(f"{name}#{pointer}", node)
+            elif node is not None:
+                label = pointer.strip("/").replace("/", " ").replace(
+                    "_", " ")
+                scalars.append(f"{pointer} ({label}) = {node!r}")
+
+        walk(data, "")
+        # Batch scalar leaves; each line carries its JSON pointer as
+        # the citable locator.
+        batch: list[str] = []
+        size = 0
+        for line in scalars:
+            if size + len(line) > MAX_CHUNK_CHARS and batch:
+                chunks += self._add_text(name, "\n".join(batch))
+                batch, size = [], 0
+            batch.append(line)
+            size += len(line) + 1
+        if batch:
+            chunks += self._add_text(name, "\n".join(batch))
+        return chunks
+
+    def _add_text(self, name: str, text: str) -> int:
+        text = (text or "")[:MAX_DOC_CHARS]
+        if not text.strip():
+            return 0
         chunks: list[dict] = []
         clause, heading, buffer = "", "", []
 
@@ -123,13 +184,13 @@ class ClauseIndex:
         scored.sort(key=lambda pair: pair[0], reverse=True)
         results = []
         for score, chunk in scored[:k]:
-            snippet = " ".join(chunk["text"].split())[:600]
+            snippet = " ".join(chunk["text"].split())[:400]
             results.append({"doc": chunk["doc"], "clause": chunk["clause"],
                             "heading": chunk["heading"], "snippet": snippet,
                             "score": round(score, 3)})
         return results
 
-    def render(self, query: str, k: int = 5) -> str:
+    def render(self, query: str, k: int = 3) -> str:
         hits = self.search(query, k)
         if not hits:
             return (f"no clause in the task documents matches {query!r} "
@@ -149,21 +210,34 @@ class ClauseIndex:
         never raised: clause lookup is an aid, not a hard dependency.
         """
         names = " -o ".join(f"-iname '*.{ext}'" for ext in _TEXT_EXTS)
-        command = (f"find {shlex.quote(workdir)} -type f \\( {names} \\) "
-                   f"-size -2M 2>/dev/null | head -n {MAX_FILES}")
+        # List RELATIVE paths and re-join with workdir for read_file.
+        # Absolute paths echoed back by exec are not guaranteed to be
+        # readable through read_file (path-translating sessions rewrite
+        # them); phase 3 listed 4 candidates and indexed 0 documents
+        # that way. Our own checkpoint dir is excluded so the index
+        # never cites itself.
+        command = (f"cd {shlex.quote(workdir)} && find . -type f "
+                   f"-not -path './{'.ple-harness'}/*' \\( {names} \\) "
+                   f"-size -2M 2>/dev/null | sort | head -n {MAX_FILES}")
         try:
             result = await session.exec(command, timeout_sec=60)
         except Exception as exc:  # bridge.TaskError / Cancelled handled by caller types
             return f"clause index: file listing failed ({exc})"
-        paths = [p.strip() for p in result.get("output", "").splitlines() if p.strip()]
-        indexed = 0
-        for path in paths:
+        rels = [p.strip() for p in result.get("output", "").splitlines()
+                if p.strip()]
+        indexed = unreadable = 0
+        for rel in rels:
+            path = posixpath.normpath(posixpath.join(workdir, rel))
             try:
                 raw = await session.read_file(path)
             except Exception:
+                unreadable += 1
                 continue
             if b"\x00" in raw[:4096]:
                 continue  # binary despite the extension
-            indexed += self.add_document(path, raw.decode("utf-8", "replace"))
+            indexed += self.add_document(
+                rel[2:] if rel.startswith("./") else rel,
+                raw.decode("utf-8", "replace"))
+        note = f", {unreadable} unreadable" if unreadable else ""
         return (f"clause index: {len(self.documents)} documents, "
-                f"{indexed} chunks from {len(paths)} candidate files")
+                f"{indexed} chunks from {len(rels)} candidate files{note}")

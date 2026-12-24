@@ -289,7 +289,7 @@ class TestLoopWiring(unittest.TestCase):
         from unittest import mock
         calls = []
 
-        async def fake_agent(state, messages, tools, wrap, final=False):
+        async def fake_agent(state, messages, tools, wrap, final=False, **kw):
             calls.append(tools)
             if tools is harness.PLANNER_TOOLS:
                 return "plan: write report.md"

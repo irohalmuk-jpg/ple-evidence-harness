@@ -80,7 +80,9 @@ UNITS: dict[str, tuple[float, Dims]] = {
     # volume
     "L": (1e-3, _d(l=3)), "l": (1e-3, _d(l=3)), "litre": (1e-3, _d(l=3)),
     "liter": (1e-3, _d(l=3)), "mL": (1e-6, _d(l=3)), "gal": (3.785411784e-3, _d(l=3)),
-    # dimensionless
+    # dimensionless (dB family: logarithmic, factor 1 = identity only;
+    # phase-3 noise claims in dB were refused as unknown units)
+    "dB": (1.0, ZERO), "dBA": (1.0, ZERO), "dBC": (1.0, ZERO),
     "rad": (1.0, ZERO), "deg": (math.pi / 180.0, ZERO), "%": (0.01, ZERO),
     "percent": (0.01, ZERO), "-": (1.0, ZERO), "": (1.0, ZERO),
 }

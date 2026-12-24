@@ -38,13 +38,50 @@ class Ledger:
         self.entries: list[dict] = []
 
     # -- recording ----------------------------------------------------
+    @staticmethod
+    def _norm(text: str) -> str:
+        return re.sub(r"[^a-z0-9]+", " ", str(text).lower()).strip()
+
+    def _duplicate_of(self, claim: str, si_value: float, dims: tuple,
+                      source: str, locator: str) -> dict | None:
+        """Existing entry for the same claim+value+source, if any.
+
+        Phase-3 failure: the planner recorded the same claim 3-4 times,
+        burning a model call each time. Same normalised claim, same SI
+        value/dimension and same source is the same evidence whatever
+        locator wording the model invents on the repeat.
+        """
+        want_claim, want_source = self._norm(claim), self._norm(source)
+        for entry in self.entries:
+            if (self._norm(entry["claim"]) == want_claim
+                    and tuple(entry["dims"]) == tuple(dims)
+                    and self._norm(entry["source"]) == want_source
+                    and abs(entry["si_value"] - si_value)
+                    <= max(abs(si_value), 1e-300) * 1e-9):
+                return entry
+        return None
+
     def add(self, claim: str, value: float, unit: str = "",
             source: str = "", locator: str = "",
             method: str = "computed") -> str:
         """Record one numeric claim; returns its id (``E1``, ``E2``...).
 
         Raises ``LedgerError`` if the claim has no source, the method
-        is unknown, or the unit does not parse.
+        is unknown, or the unit does not parse. Duplicates return the
+        existing id (see ``add_entry`` to tell them apart).
+        """
+        return self.add_entry(claim, value, unit, source, locator,
+                              method)[0]
+
+    def add_entry(self, claim: str, value: float, unit: str = "",
+                  source: str = "", locator: str = "",
+                  method: str = "computed") -> tuple[str, bool]:
+        """Like ``add`` but returns ``(id, created)``.
+
+        A repeat of the same claim+value+source is merged into the
+        existing entry (a new locator is appended to it) and reported
+        with ``created=False`` so the caller can tell the model, in one
+        short line, to stop re-recording it.
         """
         if not str(claim).strip():
             raise LedgerError("claim text is empty")
@@ -64,6 +101,17 @@ class Ledger:
             factor, dims = units.parse_unit(unit)
         except ValueError as exc:
             raise LedgerError(str(exc)) from None
+        existing = self._duplicate_of(claim, numeric * factor, dims,
+                                      source, locator)
+        if existing is not None:
+            new_locator = str(locator).strip()
+            if (new_locator
+                    and self._norm(new_locator)
+                    not in self._norm(existing["locator"])):
+                existing["locator"] = (
+                    f"{existing['locator']}; {new_locator}"
+                    if existing["locator"] else new_locator)
+            return existing["id"], False
         entry = {
             "id": f"E{len(self.entries) + 1}",
             "claim": str(claim).strip(),
@@ -76,7 +124,7 @@ class Ledger:
             "method": method,
         }
         self.entries.append(entry)
-        return entry["id"]
+        return entry["id"], True
 
     # -- verification ---------------------------------------------------
     def _matches_quantity(self, quantity: dict, rel_tol: float) -> dict | None:
@@ -164,6 +212,33 @@ class Ledger:
                 f"| {e['source']} | {e['locator']} | {e['method']} |")
         return "\n".join(lines)
 
+    def render_compact(self, max_chars: int = 3000) -> str:
+        """One short line per entry, hard-capped, for model prompts.
+
+        The full table is for checkpoints; resending it verbatim every
+        verifier/fix call was part of the phase-3 prompt bloat
+        (25-28k prompt tokens per call).
+        """
+        if not self.entries:
+            return "(evidence ledger is empty)"
+        lines = []
+        for e in self.entries:
+            claim = " ".join(str(e["claim"]).split())[:70]
+            where = " ".join(
+                f"{e['source']} {e['locator']}".split())[:80]
+            lines.append(f"{e['id']}: {claim} = {e['value']:g} "
+                         f"{e['unit']} [{where}]")
+        out, used = [], 0
+        for i, line in enumerate(lines):
+            if used + len(line) + 1 > max_chars and out:
+                out.append(f"(+{len(lines) - i} more entries, "
+                           f"{lines[i].split(':')[0]}.."
+                           f"{lines[-1].split(':')[0]}, in checkpoint)")
+                break
+            out.append(line)
+            used += len(line) + 1
+        return "\n".join(out)
+
     def to_dict(self) -> dict:
         return {"entries": self.entries}
 
@@ -171,7 +246,14 @@ class Ledger:
     def from_dict(cls, data: dict) -> "Ledger":
         ledger = cls()
         for entry in (data or {}).get("entries", []):
-            if isinstance(entry, dict) and "value" in entry:
+            if not (isinstance(entry, dict) and "value" in entry):
+                continue
+            # Drop duplicates a pre-dedupe checkpoint may carry.
+            if ledger._duplicate_of(
+                    entry.get("claim", ""), entry.get("si_value", 0),
+                    tuple(entry.get("dims") or ()),
+                    entry.get("source", ""),
+                    entry.get("locator", "")) is None:
                 ledger.entries.append(entry)
         return ledger
 
