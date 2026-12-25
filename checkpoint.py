@@ -361,11 +361,15 @@ def deliverable_contract(task: str) -> list[str]:
         if path and _contract_ok(path) and path not in found:
             found.append(path)
 
+    # Verb-bound paths first: the explicit "write your deliverable
+    # to /abs/path" is the grader contract; an Expected-output
+    # section listing many inner files must not crowd it out of
+    # MAX_SEED (cooling-water-flush-plan, 25 Dec 2026).
+    for match in _CONTRACT_VERBS.finditer(task or ""):
+        add(match.group(1))
     for section in _OUTPUT_SECTION.finditer(task or ""):
         for path in extract_deliverable_paths(section.group(1)):
             add(path)
-    for match in _CONTRACT_VERBS.finditer(task or ""):
-        add(match.group(1))
     for path in extract_deliverable_paths(task or ""):
         if path.lower().lstrip("./").startswith(
                 ("submission/", "output/", "outputs/", "files/")):

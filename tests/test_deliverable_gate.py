@@ -215,3 +215,11 @@ class AbsoluteZipContractTest(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
             self.assertEqual(zf.namelist(), ["DELIVERABLE.md"])
         self.assertTrue(checkpoint.is_placeholder(data))
+
+class ContractPriorityTest(unittest.TestCase):
+    def test_absolute_verb_path_not_crowded_out(self):
+        inner = "\n".join(f"- file{i}.csv" for i in range(10))
+        task = ("write your deliverable to `/filesystem/t/output/submission.zip`.\n"
+                f"## Expected output\n{inner}\n")
+        paths = checkpoint.deliverable_contract(task)
+        self.assertEqual(paths[0], "/filesystem/t/output/submission.zip")
