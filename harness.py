@@ -103,6 +103,9 @@ class State:
         self.summary = ""
         self.fix_round = 0
         self.deliverables: list[str] = []
+        self.baseline: dict = {}  # contract file hashes before work
+        self.written: set[str] = set()  # contract paths worker wrote
+        self.brief_index = ""
         self.seeded: set[str] = set()  # placeholders we may refresh
         self.mcp_tools: list[dict] = []
         self.mcp_routes: dict[str, tuple[str, str]] = {}
@@ -139,6 +142,24 @@ class State:
             pass  # checkpointing must never kill the run
         await self.seed_deliverables()
 
+    def deliverable_written(self) -> bool:
+        return bool(self.written) or not self.deliverables
+
+    def contract_note(self) -> str:
+        if not self.deliverables:
+            return ("DELIVERABLE CONTRACT: none identified from the "
+                    "instruction; find the Expected output / "
+                    "submission file first and write it.")
+        stubs = [p for p in self.deliverables if self.baseline.get(p)]
+        note = ("DELIVERABLE CONTRACT (the grader reads exactly "
+                "these files; done is refused while any is missing, "
+                "placeholder, or byte-identical to its starting "
+                "stub): " + ", ".join(self.deliverables))
+        if stubs:
+            note += ("; already present as task stubs you MUST "
+                     "overwrite: " + ", ".join(stubs))
+        return note
+
     async def clause_lookup(self, query: str) -> str:
         if not _toggle("HARNESS_CLAUSE_LOOKUP"):
             return "clause lookup disabled (ablation toggle)"
@@ -163,8 +184,12 @@ _STR = {"type": "string"}
 _NUM = {"type": "number"}
 BASH = _tool("bash", "Run a bash command in the task container (120 s limit).",
              {"command": _STR}, ["command"])
-READ = _tool("read_file", "Read a text file from the task container.",
-             {"path": _STR}, ["path"])
+READ = _tool("read_file",
+             "Read a text file from the task container. Long files "
+             "are clipped; pass offset (chars) + max_chars to read "
+             "the rest in chunks instead of re-reading from zero.",
+             {"path": _STR, "offset": {"type": "integer"},
+              "max_chars": {"type": "integer"}}, ["path"])
 WRITE = _tool("write_file", "Create or overwrite a file; parent folders are created.",
               {"path": _STR, "content": _STR}, ["path", "content"])
 RECORD_EVIDENCE = _tool(
@@ -214,18 +239,35 @@ async def dispatch(state: State, name: str, args: dict) -> str:
     session = state.session
     try:
         if name == "bash":
-            result = await session.exec(str(args["command"]))
+            command = str(args["command"])
+            if any(mark in command for mark in
+                   (">", "tee ", "open(", ".write", "cp ", "mv ")):
+                for path in state.deliverables:
+                    if path in command or path.rsplit("/", 1)[-1] in command:
+                        state.written.add(path)
+            result = await session.exec(command)
             return _clip(f"exit code {result.get('exit_code')}\n"
                          f"{result.get('output', '')}")
         if name == "read_file":
-            return _clip((await session.read_file(str(args["path"])))
-                         .decode("utf-8", "replace"))
+            text = (await session.read_file(str(args["path"]))).decode(
+                "utf-8", "replace")
+            offset = max(0, int(args.get("offset") or 0))
+            limit = int(args.get("max_chars") or RESULT_CHARS)
+            chunk = text[offset:offset + max(500, limit)]
+            if offset or offset + len(chunk) < len(text):
+                chunk += (f"\n[read_file: chars {offset}-"
+                          f"{offset + len(chunk)} of {len(text)}; "
+                          f"next offset={offset + len(chunk)}]")
+            return _clip(chunk)
         if name == "write_file":
             size = await session.write_file(str(args["path"]),
                                             str(args["content"]))
             # Real worker output replaces our placeholder: stop
             # refreshing it at checkpoints.
             written = str(args["path"])
+            for path in state.deliverables:
+                if written.endswith(path) or path.endswith(written):
+                    state.written.add(path)
             state.seeded = {p for p in state.seeded
                             if not (written.endswith(p)
                                     or p.endswith(written))}
@@ -464,7 +506,7 @@ async def agent(state: State, messages: list[dict], tools: list[dict],
     max_calls, max_tools, stage_output = stage_limits(stage)
     nudges, head, waits = 0, "", iter(RETRY_WAITS)
     calls = tools_used = 0
-    forced = warned = False
+    forced = warned = reserve_warned = False
     while True:
         _compact(messages)
         left = session.time_left()
@@ -601,6 +643,22 @@ async def agent(state: State, messages: list[dict], tools: list[dict],
                              "content": content})
         if on_batch is not None:
             await on_batch()
+        if (stage in ("work", "fix") and not reserve_warned
+                and not forced and reserve_due(
+                    calls, max_calls, tools_used, max_tools,
+                    not state.deliverable_written())):
+            reserve_warned = True
+            await session.log("deliverable reserve: exploration "
+                              "budget spent, write now")
+            messages.append({"role": "user", "content":
+                             "DELIVERABLE RESERVE: 75% of this "
+                             "stage is used and no deliverable file "
+                             "has been written yet. Stop exploring. "
+                             "The remaining steps are reserved for "
+                             "writing and verifying the deliverable "
+                             "contract files NOW, even if imperfect; "
+                             "improve after a first real version "
+                             "exists. " + state.contract_note()})
         if not warned and not forced and (
                 calls >= max(1, int(max_calls * 0.75))
                 or tools_used >= max(1, int(max_tools * 0.75))):
@@ -610,6 +668,20 @@ async def agent(state: State, messages: list[dict], tools: list[dict],
                              f"{max_calls} model calls and {tools_used}/"
                              f"{max_tools} tool calls. Finish soon; do "
                              "not re-record evidence or re-read files."})
+
+
+def reserve_due(calls: int, max_calls: int, tools_used: int,
+                max_tools: int, needs_write: bool) -> bool:
+    """Last 25% of a work/fix stage is reserved for writing.
+
+    Artifacts run 51715786525 spent all 46 steps exploring and
+    never wrote the deliverable. Once 75% of calls or tool calls
+    are used with no contract file written, exploration stops.
+    """
+    if not needs_write:
+        return False
+    return (calls >= max(1, int(max_calls * 0.75))
+            or tools_used >= max(1, int(max_tools * 0.75)))
 
 
 def _conversation(system: str, session, prompt: str) -> list[dict]:
@@ -642,6 +714,27 @@ async def solve(session) -> str:
         if batches["n"] % 6 == 0:
             await state.checkpoint("working")
 
+    # Preflight, before any model call: identify the deliverable
+    # contract from the instruction, snapshot stub hashes, and index
+    # the full brief deterministically. Artifacts run 51715786525
+    # scored 0 because none of this existed: the stub passed the
+    # gate and the worker ended on "the brief was truncated".
+    state.deliverables = checkpoint.deliverable_contract(task)
+    state.baseline = await checkpoint.snapshot_baseline(
+        session, session.workdir, state.deliverables)
+    await session.log(state.contract_note())
+    if _toggle("HARNESS_CLAUSE_LOOKUP") and not state.index_ready:
+        state.index_ready = True
+        await session.log(await state.index.build_from_session(
+            session, session.workdir))
+    state.brief_index = state.index.brief_summary()
+    await session.log(state.brief_index[:1000])
+    preflight = (state.contract_note() + "\n\n" + state.brief_index
+                 + "\nThe brief is fully indexed above; use "
+                 "lookup_clause for exact text and read_file with "
+                 "offset/max_chars for long files. Never end a "
+                 "stage saying the brief was truncated.")
+
     # Resume: same-session checkpoint with plan+summary skips replanning.
     resumed = await checkpoint.load_remote(session, session.workdir)
     if checkpoint.is_resumable(resumed, session.session_id):
@@ -652,8 +745,11 @@ async def solve(session) -> str:
         state.failures = failures.FailureLog.from_dict(resumed.get("failures"))
         session.final_message = state.summary
         await session.log("resumed from checkpoint at verification stage")
-        state.deliverables = checkpoint.extract_deliverable_paths(
-            state.plan, task)
+        if not state.deliverables:
+            state.deliverables = checkpoint.extract_deliverable_paths(
+                state.plan, task)
+            state.baseline = await checkpoint.snapshot_baseline(
+                session, session.workdir, state.deliverables)
         await state.seed_deliverables()
         work = _conversation(
             WORKER, session,
@@ -666,7 +762,8 @@ async def solve(session) -> str:
         state.plan = await agent(
             state,
             _conversation(PLANNER, session,
-                          f"{task}\n\n[Planner budget: at most "
+                          f"{task}\n\n{preflight}\n\n"
+                          f"[Planner budget: at most "
                           f"{plan_calls} model calls and {plan_tools} "
                           "tool calls, then you must reply with the "
                           "plan. Batch calls; record each datum once.]"),
@@ -685,13 +782,18 @@ async def solve(session) -> str:
             await session.log("planner returned no usable plan; "
                               "synthesised partial plan from ledger")
         await session.log(f"plan: {state.plan[:1000]}")
-        state.deliverables = checkpoint.extract_deliverable_paths(
-            state.plan, task)
+        if not state.deliverables:
+            state.deliverables = checkpoint.extract_deliverable_paths(
+                state.plan, task)
+            state.baseline = await checkpoint.snapshot_baseline(
+                session, session.workdir, state.deliverables)
+            await session.log(state.contract_note())
         await state.seed_deliverables()
         await state.checkpoint("planned")
         await discover_mcp(state)
-        work = _conversation(WORKER, session,
-                             f"{task}\n\n## Plan\n{state.plan[:12000]}")
+        work = _conversation(
+            WORKER, session,
+            f"{task}\n\n{preflight}\n\n## Plan\n{state.plan[:12000]}")
         state.summary = await agent(
             state, work, WORKER_TOOLS + state.mcp_tools,
             budget.wrap_threshold("work"), final=True, stage="work",
@@ -713,7 +815,8 @@ async def solve(session) -> str:
         # the kit smoke failure of 25 Dec 2026 (hello.txt left as
         # placeholder after 38 requests).
         gaps: list[str] = await checkpoint.deliverable_gaps(
-            session, session.workdir, state.deliverables)
+            session, session.workdir, state.deliverables,
+            baseline=state.baseline, require_contract=True)
         if _toggle("HARNESS_LEDGER_GATE"):
             gaps += state.ledger.verify_text(state.summary, task)
             gaps += [f"[unit_error] {w}"
@@ -756,6 +859,29 @@ async def solve(session) -> str:
                             stage="fix", on_batch=on_batch)
         state.summary = fixed or state.summary
         await state.checkpoint(f"fix-{state.fix_round}")
+
+    # Last resort: never finish with no grader-readable file. If
+    # fix rounds/budget ran out with the gate still failing, write
+    # the best deliverable the ledger supports instead of nothing.
+    final_gaps = await checkpoint.deliverable_gaps(
+        session, session.workdir, state.deliverables,
+        baseline=state.baseline, require_contract=True)
+    if final_gaps and state.deliverables:
+        written = await checkpoint.write_fallback_deliverables(
+            session, session.workdir, state.deliverables,
+            plan=state.plan, summary=state.summary,
+            ledger_entries=state.ledger.entries,
+            baseline=state.baseline)
+        if written:
+            await session.log(
+                "fallback deliverable written after fix rounds: "
+                + ", ".join(written))
+            state.failures.record(
+                "fallback deliverable: " + "; ".join(final_gaps),
+                stage="done", category="missing_deliverable")
+    elif final_gaps:
+        await session.log("done with unidentified deliverable: "
+                          + "; ".join(final_gaps))
 
     await state.checkpoint("done")
     await session.log(state.failures.summary())

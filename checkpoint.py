@@ -13,6 +13,7 @@ out, the partial summary already in the container is graded.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import posixpath
@@ -220,13 +221,25 @@ def is_placeholder(content) -> bool:
 
 
 async def deliverable_gaps(session, workdir: str,
-                           paths: list[str]) -> list[str]:
+                           paths: list[str],
+                           baseline: dict | None = None,
+                           require_contract: bool = False) -> list[str]:
     """Deterministic done-gate: deliverables must hold real content.
 
-    Missing, empty, or still-placeholder files are gaps that force a
-    fix round; the model verifier's PASS cannot override them.
+    Missing, empty, still-placeholder, or byte-identical to the
+    task-provided stub snapshotted before work started are gaps that
+    force a fix round; the model verifier's PASS cannot override
+    them. With ``require_contract`` an unidentified deliverable is
+    itself a gap -- the gate must never pass vacuously (artifacts
+    run 51715786525 scored 0 exactly that way).
     """
     gaps: list[str] = []
+    if require_contract and not paths:
+        gaps.append(
+            "[missing_deliverable] no deliverable file was identified "
+            "from the task instruction; re-read the Expected output / "
+            "submission requirements, write that file, and name its "
+            "exact path in your summary")
     for path in paths[:MAX_SEED]:
         full = (path if path.startswith("/")
                 else posixpath.join(workdir, path))
@@ -244,6 +257,13 @@ async def deliverable_gaps(session, workdir: str,
                 "the harness checkpoint placeholder, not the content "
                 "the task asks for; overwrite it with the real "
                 "deliverable now")
+        elif baseline and baseline.get(path) and \
+                hashlib.sha256(existing).hexdigest() == baseline[path]:
+            gaps.append(
+                f"[missing_deliverable] {path} is byte-identical to "
+                "the task-provided stub from before work started; "
+                "the grader reads this file, so overwrite it with "
+                "your actual deliverable now")
     return gaps
 
 
@@ -279,3 +299,158 @@ async def seed_deliverables(session, workdir: str, paths: list[str],
             continue  # seeding must never kill the run
         seeded.append(target)
     return seeded
+
+
+# ------------------------------------------------- deliverable contract
+# Artifacts failure 25 Dec 2026 (data-center-site-model, score 0):
+# the deliverable was submission/model.ifc, a task-provided stub that
+# already existed non-empty, so the existence/placeholder gate passed
+# vacuously while the worker never wrote it. The contract must be
+# identified from the instruction BEFORE planning, snapshotted, and
+# done refused while a contract file is byte-identical to its stub.
+
+_INPUT_PREFIXES = ("docs/", "doc/", "inputs/", "input/", "examples/",
+                   "example/")
+_INPUT_NAMES = {"agent_view.json", "task.md", "readme.md",
+                "oracle_client.py"}
+_CONTRACT_VERBS = re.compile(
+    r"(?:submit|deliver|write|create|produce|save|output|generate|"
+    r"place|put)\b[^.\n]{0,80}?`?((?:/?[\w.-]+/)*[\w.-]+\.(?:"
+    + "|".join(DELIVERABLE_EXTS) + r"))`?", re.IGNORECASE)
+_OUTPUT_SECTION = re.compile(
+    r"^#{1,4}\s*(?:expected output|deliverables?|outputs?|submission)\b"
+    r"$(.*?)(?=^#{1,4}\s|\Z)", re.IGNORECASE | re.MULTILINE | re.DOTALL)
+
+
+def _contract_ok(path: str) -> bool:
+    low = path.lower().lstrip("./")
+    return not (low.startswith(_INPUT_PREFIXES)
+                or low.rsplit("/", 1)[-1] in _INPUT_NAMES
+                or "ple-harness" in low or low.startswith(("http", "www.")))
+
+
+def deliverable_contract(task: str) -> list[str]:
+    """Explicit deliverable paths named by the task instruction.
+
+    Priority: paths in an Expected-output/Deliverable section, then
+    verb-bound paths (Submit/Write/Create `x`), then any path under
+    submission/, output/ or files/. Input documents (docs/, briefs,
+    examples) are never contract paths.
+    """
+    found: list[str] = []
+
+    def add(path: str) -> None:
+        path = path.strip("`'\".,;:()[]").lstrip("./")
+        if path and _contract_ok(path) and path not in found:
+            found.append(path)
+
+    for section in _OUTPUT_SECTION.finditer(task or ""):
+        for path in extract_deliverable_paths(section.group(1)):
+            add(path)
+    for match in _CONTRACT_VERBS.finditer(task or ""):
+        add(match.group(1))
+    for path in extract_deliverable_paths(task or ""):
+        if path.lower().lstrip("./").startswith(
+                ("submission/", "output/", "outputs/", "files/")):
+            add(path)
+    return found[:MAX_SEED]
+
+
+def _full(workdir: str, path: str) -> str:
+    return path if path.startswith("/") else posixpath.join(workdir, path)
+
+
+async def snapshot_baseline(session, workdir: str,
+                            paths: list[str]) -> dict:
+    """Hash contract files before work starts (None = did not exist)."""
+    baseline = {}
+    for path in paths[:MAX_SEED]:
+        try:
+            raw = await session.read_file(_full(workdir, path))
+        except Exception:
+            baseline[path] = None
+        else:
+            baseline[path] = hashlib.sha256(raw).hexdigest()
+    return baseline
+
+
+def fallback_content(path: str, plan: str = "", summary: str = "",
+                     ledger_entries: list[dict] | None = None,
+                     existing: bytes = b"") -> str:
+    """Best-effort deliverable from plan/summary/ledger, never empty.
+
+    Last resort after fix rounds: a graded partial beats no file.
+    Format-aware; an existing IFC/STEP stub keeps its valid header
+    and gains a STEP comment with the evidence instead of corrupt
+    markdown at a .ifc path.
+    """
+    ext = path.rsplit(".", 1)[-1].lower()
+    entries = ledger_entries or []
+    evidence = "\n".join(
+        f"- {e.get('id')}: {e.get('claim')} = {e.get('value')} "
+        f"{e.get('unit')} [{e.get('source')} {e.get('locator')}]"
+        for e in entries) or "(no evidence recorded)"
+    if ext in ("ifc", "step"):
+        stub = existing.decode("utf-8", "replace").strip()
+        note = ("/* Best-effort fallback deliverable written by the "
+                "harness after fix rounds; design incomplete.\n"
+                f"Summary: {(summary or '')[:2000]}\n"
+                f"Evidence:\n{evidence}\n*/\n")
+        return (stub + "\n" + note) if stub else placeholder_content(
+            path, plan, entries) + note
+    if ext == "json":
+        return json.dumps({
+            "status": "best-effort fallback deliverable",
+            "summary": summary or "",
+            "plan": (plan or "")[:4000],
+            "evidence": [
+                {"id": e.get("id"), "claim": e.get("claim"),
+                 "value": e.get("value"), "unit": e.get("unit"),
+                 "source": e.get("source"),
+                 "locator": e.get("locator")} for e in entries],
+            "results": {},
+        }, indent=2) + "\n"
+    if ext == "csv":
+        lines = ["id,claim,value,unit,source,locator"]
+        for e in entries:
+            lines.append(",".join(
+                str(e.get(k, "")).replace(",", ";")
+                for k in ("id", "claim", "value", "unit",
+                          "source", "locator")))
+        if len(lines) == 1:
+            lines.append("fallback,best-effort deliverable,,,,")
+        return "\n".join(lines) + "\n"
+    return ("# Best-effort deliverable (harness fallback)\n\n"
+            "Written after fix rounds so the grader reads a real "
+            "file instead of nothing. Work is incomplete.\n\n"
+            f"## Summary\n{summary or '(no worker summary)'}\n\n"
+            f"## Plan\n{(plan or '(no plan)')[:6000]}\n\n"
+            f"## Evidence ledger\n{evidence}\n")
+
+
+async def write_fallback_deliverables(
+        session, workdir: str, paths: list[str], plan: str = "",
+        summary: str = "", ledger_entries: list[dict] | None = None,
+        baseline: dict | None = None) -> list[str]:
+    """Write fallback content where the gate still fails. Returns paths."""
+    written = []
+    for path in paths[:MAX_SEED]:
+        try:
+            existing = await session.read_file(_full(workdir, path))
+        except Exception:
+            existing = b""
+        unchanged = bool(baseline and baseline.get(path) and existing
+                         and hashlib.sha256(existing).hexdigest()
+                         == baseline[path])
+        if existing.strip() and not is_placeholder(existing) \
+                and not unchanged:
+            continue  # real worker output: never touch
+        try:
+            await session.write_file(
+                _full(workdir, path),
+                fallback_content(path, plan, summary, ledger_entries,
+                                 existing))
+        except Exception:
+            continue
+        written.append(path)
+    return written

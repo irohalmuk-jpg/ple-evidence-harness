@@ -202,6 +202,38 @@ class ClauseIndex:
             lines.append(f"[{where}] {hit['snippet']}")
         return "\n\n".join(lines)
 
+    def brief_summary(self, max_chars: int = 4000) -> str:
+        """Whole-brief index for planner/worker prompts.
+
+        Artifacts run 51715786525 ended with "The brief was
+        truncated" because tool results are clipped and the worker
+        kept re-dumping the brief. The index is built deterministically
+        before planning; this summary (documents + every clause /
+        heading id) proves the full brief is indexed and tells the
+        model to pull exact text via lookup_clause instead of
+        re-reading whole files.
+        """
+        if not self.documents:
+            return "brief index: no task documents indexed"
+        lines = [f"brief index: {len(self.documents)} documents, "
+                 f"{len(self.chunks)} chunks; full text is fully indexed -- "
+                 "use lookup_clause for exact clauses, do not dump "
+                 "whole brief files"]
+        docs = list(self.documents)
+        for chunk in self.chunks:  # JSON-embedded briefs: name#pointer
+            if chunk["doc"] not in docs:
+                docs.append(chunk["doc"])
+        for doc in docs:
+            ids = []
+            for chunk in self.chunks:
+                label = chunk["clause"] or chunk["heading"]
+                if chunk["doc"] == doc and label and label not in ids:
+                    ids.append(label)
+            lines.append(f"- {doc}: " + (", ".join(ids[:60])
+                                         if ids else "(no headings)"))
+        text = "\n".join(lines)
+        return text[:max_chars]
+
     # -- building from the task container --------------------------------
     async def build_from_session(self, session, workdir: str) -> str:
         """Index text-like files under ``workdir`` via the session.
