@@ -135,16 +135,17 @@
     },
     "fire-test-validation-memo": {
       "run": "run-out",
-      "trial": "fire-test-validation-memo__cQEoHV9",
+      "trial": "fire-test-validation-memo__4TRByQt",
       "ended": "ok",
-      "reward": 0.0,
-      "tree": "6f42c34bd40e52dde9d073c62273ca89bab62018ebfd1c2eff14a56066cb0885",
+      "reward": 0.019231,
+      "tree": "c61c5c942ad5506701e5a3d7001c22b6371d2d03bdf9383a1cf47163fed65f9a",
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
-        "app/files/.ple-harness/checkpoint.json": "23e7aff173698eea69baae098262dfd67062b12c",
-        "app/files/.ple-harness/partial_summary.md": "15e6d1db4addab989f2aa7a31ba70e94a1049d00"
+        "app/files/.ple-harness/checkpoint.json": "075868024707ced0f209a4277407d6b4e5af6579",
+        "app/files/.ple-harness/partial_summary.md": "a0a8672c781ee52db568c621ba84a5abd90e33a2",
+        "app/files/output/E119_Validation_Memo_20251010.docx": "2189bf2f1e07e09eab07c8d7461322794f53358c"
       },
-      "final_message": "890bb5d06202e9677ffdd8d515143cee919ebaf6",
+      "final_message": "0ac73d2342b2e3778cc1a3cc8b13fd41c1336644",
       "deleted": [],
       "skipped": []
     },
@@ -181,15 +182,15 @@
     },
     "cooling-water-flush-plan": {
       "run": "run-out",
-      "trial": "cooling-water-flush-plan__gBhfxDa",
+      "trial": "cooling-water-flush-plan__Sj4uPgY",
       "ended": "ok",
-      "reward": 0.0,
-      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "reward": 0.066667,
+      "tree": "c61c5c942ad5506701e5a3d7001c22b6371d2d03bdf9383a1cf47163fed65f9a",
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
-        "filesystem/final_batch4__mechanical_task5_pcw_flush_mop__blind/output/submission.zip": "4e90bf6506a1a087daecf12a6d6a62a55ecddca0"
+        "filesystem/final_batch4__mechanical_task5_pcw_flush_mop__blind/output/submission.zip": "eb270831be287200f9e86b9627b54d6ece74cc56"
       },
-      "final_message": "db77bbc63572b2f8d572fd7e8413440e45aed248",
+      "final_message": "9eafaa0b130be24ab3d9bd5141771a71382a51fe",
       "deleted": [],
       "skipped": []
     },
@@ -243,29 +244,29 @@
     },
     "heat-rejection-life-cycle-cost": {
       "run": "run-out",
-      "trial": "heat-rejection-life-cycle-cost__V7TuPSj",
+      "trial": "heat-rejection-life-cycle-cost__QpSgK97",
       "ended": "ok",
       "reward": 0.0,
-      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "tree": "c61c5c942ad5506701e5a3d7001c22b6371d2d03bdf9383a1cf47163fed65f9a",
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
-        "filesystem/final_batch4__mechanical_task3_ct_heat_lcc__blind/output/submission.zip": "08c81e7a37716acd1ba39e4924f7ab3b0397bc78"
+        "filesystem/final_batch4__mechanical_task3_ct_heat_lcc__blind/output/submission.zip": "59fef626fec215abaf7ca4b32771fc66d34f9815"
       },
-      "final_message": "37385777c38f4ef7b09e54f19974db646bf2b214",
+      "final_message": "cb894b444a4991f2fa7c89d8fe423dfddfc8bdb9",
       "deleted": [],
       "skipped": []
     },
     "roof-deck-design": {
       "run": "run-out",
-      "trial": "roof-deck-design__bSFPP4Q",
+      "trial": "roof-deck-design__MtHoMQY",
       "ended": "ok",
       "reward": 0.0,
-      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "tree": "c61c5c942ad5506701e5a3d7001c22b6371d2d03bdf9383a1cf47163fed65f9a",
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
-        "filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip": "9612dd04ccf2c4d0538c045cf4c1cbafd082e69b"
+        "filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip": "a7727e643f9c1606c6c2e973dd141d2e7f8b1598"
       },
-      "final_message": "4e912cb60b8db14eaaac1ca33bc2d83e47c5fd38",
+      "final_message": "491cf1996964152a93370c44b3e835c28acbfe15",
       "deleted": [],
       "skipped": []
     },

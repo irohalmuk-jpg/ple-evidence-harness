@@ -1,5 +1,4 @@
-Partial result: no worker summary was produced; seeded partial deliverable(s) and checkpoint are in the container.
+Good, evidence is all recorded. Let me verify the output file.
 
-(evidence ledger is empty)
 
-Evidence ledger: 0 sourced numeric claims. failure taxonomy: missing_deliverable=2, premature_stop=1 (total 3). tokens: plan 85,135 tok/9 calls, work 526,462 tok/29 calls, fix 185,557 tok/7 calls; total 797,154/800,000.
+Evidence ledger: 14 sourced numeric claims. failure taxonomy: tool_error=8, premature_stop=3, missing_deliverable=1 (total 12). tokens: plan 108,884 tok/9 calls, work 518,431 tok/33 calls, fix 173,797 tok/10 calls; total 801,112/800,000.

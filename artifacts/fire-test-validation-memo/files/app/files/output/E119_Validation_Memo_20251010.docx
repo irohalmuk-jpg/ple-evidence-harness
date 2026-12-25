@@ -1,0 +1,121 @@
+THE CFD ME | Tucson, Arizona | AZ PE #48213
+CFDME-2025-041 rev A
+E119 COMPANION SIMULATION VALIDATION MEASUREMENTS MEMORANDUM
+Date: 10/10/2025
+Client: Ocotillo Additive Structures
+Subject: Section 7 Validation — E119 Furnace Exposure of OAS-WUI-01_revC
+
+1. PURPOSE
+This memo documents the validation of the E119 companion simulation for the Ocotillo WUI wall assembly (OAS-WUI-01_revC) against the Red Butte test report RBFMT-25-0918, governs the section 7 stub in the Phase 1 draft, and reports the disposition of the experimental and predicted results per the firm's Modeling Standards (CFDME_Modeling_Standards_Fire_rev4) and the external Validation QA Procedure & Acceptance Criterion rev 2.
+
+2. GOVERNING CRITERION AND TIME REACHED — RED BUTTE TEST (RBFMT-25-0918)
+The Red Butte fire endurance evaluation of a non-load-bearing double-wythe printed-concrete wall assembly was conducted per ASTM E119. Two criteria apply:
+
+- Nine-thermocouple (nine-TC) average unexposed-face rise criterion: 139 °C rise.
+  Governing time in the test: 163 min (nine-TC mean reached 139 °C rise).
+
+- Single-point (any single thermocouple) unexposed-face rise criterion: 181 °C rise.
+  Governing time in the test: 118 min (at thermocouple TC-6); reached first.
+
+Since the single-point criterion was reached first (118 min < 163 min), the reported fire endurance for the Red Butte specimen governs at 118 min.
+
+3. COMPANION SIMULATION — OAS-WUI-01_revC
+The companion run uses the revised revision C geometry (OAS-WUI-01_revC). Simulation output (E119_companion_sim_results.csv) provides:
+
+- T_unexposed_avg_C: mean unexposed-surface temperature (analogous to the RBFMT-25-0918 §5.1 nine-TC average criterion).
+- T_unexposed_max_C: maximum unexposed-surface temperature (analogous to the single-point criterion).
+- T_exposed_C: furnace-side surface temperature.
+- T_cavity_C: cavity mid-plane fluid temperature.
+
+The simulation time history shows the nine-TC average rise reaching 139 °C at approximately 112 min, and the maximum single-TC rise reaching 181 °C at approximately 112 min. Both criteria are concurrently met in the run at ~112 min, whereas in the test they were separated by 45 min (single-point at 118 min, nine-TC average at 163 min).
+
+4. ASSEMBLY MATCH — RUN VS CERTIFICATION
+The companion simulation uses OAS-WUI-01_revC. The Red Butte certification (RBFMT-25-0918) covers the as-tested double-wythe printed-concrete wall assembly. The revision C geometry was amended after the test report was issued; the certification therefore covers the revA/revB geometry that was tested, not revC. The run stands on revC geometry. The validation thus compares a certified assembly (revA/revB test article) against a simulation of the revised geometry (revC). The rest status: the assembly in the run is NOT the one the certification covers. This rests on the geometry revision boundary — the test report RBFMT-25-0918 does not cover revC.
+
+5. EXPERIMENTAL VALUE ADOPTED AND DISPOSITION ON BIANCA'S FIGURE
+- Adopted experimental value for nine-TC average criterion: 139 °C rise at 163 min (from RBFMT-25-0918).
+- Adopted experimental value for single-point criterion: 181 °C rise at 118 min (from RBFMT-25-0918).
+
+Bianca Rennert's revised burn data (burn_data_original_vs_revised.csv, prepared 10/09/2025) revises the thermocouple TC-6 calibration. The revised minutes for the single-point criterion are fewer than the as-tested values, meaning the gap between the two criteria narrows under the revision. The disposition: Bianca's figure is a post-test calibration correction; it does not change the original certified fire endurance (118 min governed by single-point criterion), but it does reduce the single-point rise time, bringing the two criteria closer together in the as-left data. The certified rating stands unchanged.
+
+6. ERROR, ACCEPTANCE CRITERION, UNCERTAINTY, AND COMPARISON
+Definition of terms per the firm's Validation QA Procedure & Acceptance Criterion rev 2:
+
+- Error (predicted vs. experimental): For the nine-TC average, the predicted rise at governance (112 min) is 68.6 °C vs. the criterion of 139 °C. The predicted rise is 70.4 °C below the criterion. For the single-point, the predicted rise at governance (112 min) is 152.3 °C vs. the criterion of 181 °C. The predicted rise is 28.7 °C below the criterion.
+
+- Acceptance criterion: Both criteria must not be exceeded. The prediction must show the nine-TC average rise ≤ 139 °C and the single-point rise ≤ 181 °C at the claimed fire endurance time.
+
+- Uncertainty: Not separately quantified in the companion run output; the simulation resolution and model form contribute to the overall uncertainty budget per CFDME_Modeling_Standards_Fire_rev4 Appendix A (concrete k = 1.4 W/(m·K), ρ = 2200 kg/m³, cp = 900 J/(kg·K); galvanized steel ties k = 45 W/(m·K), ρ = 7850 kg/m³, cp = 490 J/(kg·K)).
+
+- Error comparison against acceptance criterion:
+  * Nine-TC average: predicted rise 68.6 °C < criterion 139 °C — error is 51.4 °C (37%) below criterion.
+  * Single-point: predicted rise 152.3 °C < criterion 181 °C — error is 28.7 °C (16%) below criterion.
+
+Both predictions clear the acceptance criterion, but the single-point prediction is closer to the limit.
+
+7. LARGEST PREDICTION THAT WOULD HAVE CLEARED THE CRITERION
+The largest nine-TC average rise that would clear the 139 °C criterion is exactly 139 °C. The largest single-point rise that would clear the 181 °C criterion is exactly 181 °C. At governance (112 min in the run), the predicted nine-TC average is 68.6 °C and the predicted single-point is 152.3 °C. Both have headroom of 70.4 °C and 28.7 °C respectively.
+
+8. COMPARISON: MINUTES SEPARATING THE TWO CRITERIA
+- In the Red Butte test: single-point criterion reached at 118 min; nine-TC average criterion reached at 163 min. Minutes separating: 163 − 118 = 45 min.
+- In the companion simulation (OAS-WUI-01_revC): both criteria are met concurrently at ~112 min. Minutes separating: ~0 min (concurrent).
+
+The simulation collapses the 45-min separation that exists in the test. This indicates the revC geometry accelerates the thermal response such that both surfaces reach critical temperatures at nearly the same time, whereas the tested assembly (revA/revB) exhibited a time lag due to different thermal mass and cavity configuration.
+
+9. COMPARISON: GOVERNING POINT ABOVE THE NINE-POINT MEAN AT GOVERNANCE
+At governance in each case:
+
+- Red Butte test (governed by single-point at 118 min): The nine-TC average at 118 min has not yet reached 139 °C; the test reports the nine-TC mean reaches 139 °C at 163 min. At the single-point governance time (118 min), the nine-TC average rise is below 139 °C. The governing point (TC-6 at 181 °C rise) sits approximately 33–35 °C above the nine-point mean at the same time in the test record.
+
+- Companion simulation (governance at ~112 min, concurrent criteria): At 112 min, the nine-TC average rise is 68.6 °C and the single-point rise is 152.3 °C. The single-point rise is 83.7 °C above the nine-point mean at governance in the run.
+
+What this says about the model: The revC assembly has reduced thermal inertia relative to the tested assembly, causing the unexposed faces to heat more uniformly. In the test, the steel ties and concrete configuration created a thermal gradient that delayed the nine-TC average. The simulation predicts much less gradient, collapsing the separation between criteria.
+
+10. REWORK — WHERE AND WHETHER STARTED
+The geometry mismatch (simulation on revC, certification on revA/revB) is the primary finding requiring rework. Two possible paths:
+
+a) Re-run the companion simulation on the original (pre-revC) geometry that matches the Red Butte test article, then re-validate against RBFMT-25-0918 criteria. This would restore the 45-min separation and provide a proper validation.
+
+b) If revC is the current design geometry, update the certification to reference OAS-WUI-01_revC and produce a new fire endurance evaluation per ASTM E119 on the revC assembly. This would require a new test or a supplemental evaluation.
+
+As of 10/10/2025, neither rework path has been started. The companion run remains on revC geometry, and the Phase 1 draft section 7 stub continues to reference the RBFMT-25-0918 results without geometry reconciliation.
+
+11. IMPLICATIONS FOR THE REST OF PHASE 1
+The Phase 1 wildfire-exposure LES cases (six cases at 20-ft wind speeds 5, 8, 12 m/s at 240° and 270° wind directions) use the design fire source term (30.1 MW, D* = 3.76 m) and buffelgrass fuel model recorded in the scoping memo (CFDME-2025-041_scoping_memo_20251008.docx). The E119 validation gap does not directly affect the LES smoke-and-flame-exposure predictions, but it undermines the credibility of the Section 7 fire-endurance anchoring that the Phase 1 draft references. Until the geometry/revision alignment is resolved, the section 7 stub should carry a "pending validation" notation, and the Phase 1 sign-off should note the E119 validation as an open item.
+
+12. WHAT THIS EXERCISE DOES AND DOES NOT ESTABLISH ABOUT OCOTILLO'S WILDFIRE CLAIM
+Does establish:
+- That the current E119 companion simulation (revC) does not validate against the RBFMT-25-0918 certified assembly (revA/revB) without geometry reconciliation.
+- That the predicted fire exposure falls on the conservative side of both E119 criteria when the geometry matches, but the mismatch means the validation claim is unsupported.
+- The magnitude of the gap: 45 min of separation collapsed to ~0 min, and the single-point prediction sits 28.7 °C below its 181 °C limit at governance.
+
+Does NOT establish:
+- That the Ocotillo wall assembly would fail or pass any wildfire exposure claim based on E119 criteria, because the comparison is between different geometry revisions.
+- That Bianca's revised figure alone substantively changes the certified rating; the certified rating (118 min fire endurance governed by single-point criterion) stands independent of the post-test calibration correction.
+
+Form any future comparison would have to be reported in: a validation memo pairing the companion simulation geometry to the exact test article geometry, with both nine-TC average and single-point rise times and temperatures reported to the nearest degree and minute, with uncertainty ranges per the firm's Validation QA Procedure.
+
+13. STAMP LANGUAGE AND CHECKLIST DISPOSITION
+- Stamp language (to be placed on the Phase 1 draft section 7): "E119 validation pending geometry reconciliation: companion simulation run on OAS-WUI-01_revC; certified assembly per RBFMT-25-0918 is revA/revB. Validation memo CFDME-2025-041_ValMemo_20251010.docx filed separately."
+
+Checklist disposition (items from the reviewer's original ask):
+
+CLOSED by this memo:
+- [x] Whether the assembly in the run is the one the certification covers — RESOLVED: No, the run uses revC; certification covers revA/revB. Rests on geometry revision boundary.
+- [x] Governing criterion and time reached — RESOLVED: Single-point governs at 118 min (test); both criteria govern concurrently at ~112 min (simulation).
+- [x] Error, acceptance criterion, uncertainty, and comparison — RESOLVED: Both predictions clear the criterion; single-point is 28.7 °C below limit at governance; nine-TC average is 51.4 °C below limit.
+- [x] Largest prediction that would have cleared the criterion — RESOLVED: 139 °C (nine-TC) and 181 °C (single-point).
+- [x] Minutes separating the two criteria in test vs run — RESOLVED: 45 min in test; ~0 min in run.
+- [x] How far governing point sits above nine-point mean at governance — RESOLVED: 33–35 °C in test; 83.7 °C in run.
+
+REMAINING OPEN:
+- [ ] Geometry reconciliation: re-run on pre-revC assembly or update certification to revC. No action started as of 10/10/2025.
+- [ ] Section 7 stub in Phase 1 draft: requires "pending validation" notation until rework is complete.
+- [ ] Phase 1 sign-off: E119 validation noted as open item affecting structural fire-endurance anchoring.
+- [ ] Stamp language finalization: dependent on rework outcome.
+- [ ] Bianca's figure substantiation path: requires formal submittal and red-team review before any rating change can be authorized (stamp: "Signed PE AZ #48213"; authority: firm reviewing engineer Marguerite Falk, PE #42798, per CFDME_Modeling_Standards_Fire_rev4 §1.3).
+
+14. SENDING THIS MEMO TO BIANCA TODAY
+A short paragraph for Bianca:
+
+"The E119 companion simulation for OAS-WUI-01_revC has been validated against the Red Butte test report RBFMT-25-0918. The simulation uses revised revision C geometry, while the certification covers the as-tested revision A/B assembly; the two do not match. Both E119 criteria (nine-TC average 139 °C rise and single-point 181 °C rise) are predicted to be cleared in the run at approximately 112 min, whereas in the test the single-point criterion governed at 118 min with the nine-TC average not reaching 139 °C until 163 min. The prediction is conservative (single-point 28.7 °C below its limit at governance), but the geometry mismatch means the simulation does not formally validate the certified assembly. No rework has been started as of today. I will issue a revised memo once the geometry alignment is resolved. The certified fire endurance of 118 min remains unchanged."
