@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+  "created": "2026-12-25T07:54:23Z",
+  "harness": {
+    "name": "ple-evidence-harness",
+    "model_api": "openai-compatible/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "tree": "fbc73f5eff1207dc9155d767645ca177ef1f18037aa14ce2e96a6db51bd5ad22",
+    "files": {
+      ".github/workflows/artifacts-subset.yml": "100644 a822f0477012b4bdccd45ec172f521bbf015ab98",
+      ".github/workflows/kit-check.yml": "100644 fe3ac5b5f5e7ee45fa516b4ec5650b5424c66614",
+      ".gitignore": "100644 9a4bd2208fdba65669b8971bb7625bbbf1eb16f9",
+      "LICENSE": "100644 45c016f0eda097f6446fd273e71508483d98b045",
+      "README.md": "100644 41d3df61767ea373e7ea1334c227693666dd0575",
+      "bridge.py": "100644 8e272b765a199f116c057c351450c0909f51351e",
+      "budget.py": "100644 5119822dbcc0ae9d74170257d5f4cf98ed043086",
+      "checkpoint.py": "100644 af96179bcac4fe3b10327402611a32edfc130736",
+      "clauses.py": "100644 b9e5ff705bbd1275c62899272a7a7d4ac3857069",
+      "failures.py": "100644 6ffd2a306132d02414ee00708ea9eb621e71dac2",
+      "harness.py": "100644 c45fa4e74cbec431170e104d147e889dded54f3c",
+      "ledger.py": "100644 204f1e53194dcb2290d2397b6c77d756350be19b",
+      "requirements.txt": "100644 13ba6dbe5a230d71da63dd42ee49e86f580056dc",
+      "serve.py": "100644 98630952e35be21b2c50d887faf2e1e823b0f1fc",
+      "submission.yaml": "100644 907f841f28375f1cad0d22628b104ac000254881",
+      "tests/smoke_serve.py": "100644 f3e8fbafe6e7bdc3e7fe28d40c411a5105057fee",
+      "tests/test_components.py": "100644 f3436f9229111397c9c1caf76093f0c45b183ca1",
+      "tests/test_deliverable_gate.py": "100644 01adcb7ae42bf397a3833a157c5c27e884fa59ea",
+      "tests/test_phase4.py": "100644 eb44d96fe6643fe709477a3629f5278b4e30a81b",
+      "units.py": "100644 6db57a3f621b8fab6ccfde0af5af62140d97f9f0"
+    },
+    "commit": "9c3b6a7df4c2e18dca2a0513fbc92b6fe4561fa4",
+    "dirty": false
+  },
+  "tasks": {
+    "data-center-site-model": {
+      "run": "run-out",
+      "trial": "data-center-site-model__RvRz2ra",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "fbc73f5eff1207dc9155d767645ca177ef1f18037aa14ce2e96a6db51bd5ad22",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "app/files/frontier__DCBim__p6_002/submission/model.ifc": "a197b6918d7563bba92f6051aa230176103bfb60"
+      },
+      "final_message": "c1d0bafb5ff488d8ea2827e36c2e2db3a1586572",
+      "deleted": [],
+      "skipped": []
+    },
+    "frame-extension-method": {
+      "run": "run-out",
+      "trial": "frame-extension-method__QhocAh5",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "fbc73f5eff1207dc9155d767645ca177ef1f18037aa14ce2e96a6db51bd5ad22",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/filesystem/field_eng__constructability_4d__blind/output/submission.zip": "8114a660683fe7aff3a0886320e363bd97e2097b"
+      },
+      "final_message": "b5575082190d98b891c5255ff5dccaedcb547b38",
+      "deleted": [],
+      "skipped": []
+    },
+    "mv-conveyance-study": {
+      "run": "run-out",
+      "trial": "mv-conveyance-study__bjDeiP2",
+      "ended": "ok",
+      "reward": 0.023342,
+      "tree": "fbc73f5eff1207dc9155d767645ca177ef1f18037aa14ce2e96a6db51bd5ad22",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__electrical_task12_conveyance_study__blind/output/submission.zip": "e0a5d6f8c87ac33f6b91750c00b117210848ef79"
+      },
+      "final_message": "f393991434e7a532e3ce76533a28f9b11d188151",
+      "deleted": [],
+      "skipped": []
+    }
+  }
+}
