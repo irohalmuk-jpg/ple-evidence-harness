@@ -14,10 +14,12 @@ out, the partial summary already in the container is graded.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import posixpath
 import re
+import zipfile
 
 REMOTE_DIR = ".ple-harness"
 STATE_KEYS = ("session_id", "stage", "plan", "summary", "fix_round",
@@ -202,6 +204,16 @@ def is_placeholder(content) -> bool:
     inspection, not bookkeeping, decides what may be refreshed and
     what may be called done.
     """
+    if isinstance(content, bytes) and content[:2] == b"PK":
+        try:
+            with zipfile.ZipFile(io.BytesIO(content)) as zf:
+                names = zf.namelist()
+                if names == ["DELIVERABLE.md"]:
+                    inner = zf.read(names[0]).decode("utf-8", "replace")
+                    return is_placeholder(inner)
+        except Exception:
+            return False
+        return False
     if isinstance(content, bytes):
         content = content.decode("utf-8", "replace")
     text = (content or "").strip()
@@ -283,7 +295,8 @@ async def seed_deliverables(session, workdir: str, paths: list[str],
     seeded: list[str] = []
     for path in paths[:MAX_SEED]:
         ext = path.rsplit(".", 1)[-1].lower()
-        target = path + ".partial.md" if ext in _BINARY_EXTS else path
+        target = (path + ".partial.md" if ext in _BINARY_EXTS - {"zip"}
+                  else path)
         full = (target if target.startswith("/")
                 else posixpath.join(workdir, target))
         try:
@@ -294,7 +307,9 @@ async def seed_deliverables(session, workdir: str, paths: list[str],
             continue  # never overwrite a stub or real output
         try:
             await session.write_file(
-                full, placeholder_content(target, plan, ledger_entries))
+                full, fallback_content(target, plan, "", ledger_entries)
+                if target.lower().endswith(".zip") else
+                placeholder_content(target, plan, ledger_entries))
         except Exception:
             continue  # seeding must never kill the run
         seeded.append(target)
@@ -340,7 +355,9 @@ def deliverable_contract(task: str) -> list[str]:
     found: list[str] = []
 
     def add(path: str) -> None:
-        path = path.strip("`'\".,;:()[]").lstrip("./")
+        path = path.strip("`'\".,;:()[]")
+        if not path.startswith("/"):
+            path = path.lstrip("./")
         if path and _contract_ok(path) and path not in found:
             found.append(path)
 
@@ -386,6 +403,14 @@ def fallback_content(path: str, plan: str = "", summary: str = "",
     """
     ext = path.rsplit(".", 1)[-1].lower()
     entries = ledger_entries or []
+    if ext == "zip":
+        inner = ("# Partial deliverable (checkpoint - work in progress)\n\n"
+                 f"## Summary\n{summary or '(no worker summary yet)'}\n\n"
+                 f"## Plan\n{(plan or '(no plan)')[:6000]}\n")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("DELIVERABLE.md", inner)
+        return buf.getvalue()
     evidence = "\n".join(
         f"- {e.get('id')}: {e.get('claim')} = {e.get('value')} "
         f"{e.get('unit')} [{e.get('source')} {e.get('locator')}]"

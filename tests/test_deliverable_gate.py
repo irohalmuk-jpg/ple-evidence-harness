@@ -197,3 +197,21 @@ class TestBriefAndReserve(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AbsoluteZipContractTest(unittest.TestCase):
+    TASK = ("You are working in `/filesystem/task_x__blind`. write your "
+            "deliverable to `/filesystem/task_x__blind/output/submission.zip`. "
+            "Write a first COMPLETE version of `output/submission.zip` early.")
+
+    def test_absolute_path_preserved(self):
+        paths = checkpoint.deliverable_contract(self.TASK)
+        self.assertIn("/filesystem/task_x__blind/output/submission.zip", paths)
+
+    def test_fallback_zip_is_valid_zip(self):
+        import io, zipfile
+        data = checkpoint.fallback_content("output/submission.zip", "plan", "sum", [])
+        self.assertIsInstance(data, bytes)
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            self.assertEqual(zf.namelist(), ["DELIVERABLE.md"])
+        self.assertTrue(checkpoint.is_placeholder(data))
