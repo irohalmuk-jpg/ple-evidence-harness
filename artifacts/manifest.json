@@ -178,6 +178,110 @@
       "final_message": "96040f652099e3580e5e6a91feb76944476a163f",
       "deleted": [],
       "skipped": []
+    },
+    "cooling-water-flush-plan": {
+      "run": "run-out",
+      "trial": "cooling-water-flush-plan__gBhfxDa",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__mechanical_task5_pcw_flush_mop__blind/output/submission.zip": "4e90bf6506a1a087daecf12a6d6a62a55ecddca0"
+      },
+      "final_message": "db77bbc63572b2f8d572fd7e8413440e45aed248",
+      "deleted": [],
+      "skipped": []
+    },
+    "data-hall-device-takeoff": {
+      "run": "run-out",
+      "trial": "data-hall-device-takeoff__BeFgoPT",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__electrical_task17_ec_0205_d100__blind/output/submission.zip": "7d8eb7aafbaae0d967ec5c90ef228280094f1b34"
+      },
+      "final_message": "d86e7dbaa53717987925646b50d1354f8b4e1eed",
+      "deleted": [],
+      "skipped": []
+    },
+    "emergency-spillway-check": {
+      "run": "run-out",
+      "trial": "emergency-spillway-check__bEFd6Kf",
+      "ended": "ok",
+      "reward": 0.108108,
+      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/.ple-harness/checkpoint.json": "4438f74bb0d5ad0c8a77ad9f171ec9b3a345f2aa",
+        "filesystem/.ple-harness/partial_summary.md": "638da93b9656dc4b3485312118f2b04730070fe7",
+        "filesystem/Memo_to_Callaway_Spillway_2026-10-31.docx": "98682b3dbb7341e595d8e31be71a651aff3670f2",
+        "filesystem/Memo_to_Callaway_Spillway_2026-10-31.docx.partial.md": "319007344327f95ce3824570617d675c5384a183"
+      },
+      "final_message": "91cad5c9cfb1bd0557770b3d4e7e1cefbe4c2302",
+      "deleted": [],
+      "skipped": []
+    },
+    "fill-compaction-acceptance": {
+      "run": "run-out",
+      "trial": "fill-compaction-acceptance__mAQ9Wyo",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/.ple-harness/checkpoint.json": "040a46ccd3c0638e987cac42d64fa557941ddbff",
+        "filesystem/.ple-harness/partial_summary.md": "3db18b447825f4a6e9ae5cd141431fb2fa803388",
+        "filesystem/Thelbridge_Materials_Acceptance_Fill_Compaction_2026-0708.docx": "784904aa5a7e52b1fe7fe2c1a9495029a01d65fc",
+        "filesystem/Thelbridge_Materials_Acceptance_Fill_Compaction_2026-0708.docx.partial.md": "97c68eca6db1eb9d8ab7e7a2a53826ee5dbab33d"
+      },
+      "final_message": "3d7df5131337cb0558dde0594204c2d64bbed19a",
+      "deleted": [],
+      "skipped": []
+    },
+    "heat-rejection-life-cycle-cost": {
+      "run": "run-out",
+      "trial": "heat-rejection-life-cycle-cost__V7TuPSj",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__mechanical_task3_ct_heat_lcc__blind/output/submission.zip": "08c81e7a37716acd1ba39e4924f7ab3b0397bc78"
+      },
+      "final_message": "37385777c38f4ef7b09e54f19974db646bf2b214",
+      "deleted": [],
+      "skipped": []
+    },
+    "roof-deck-design": {
+      "run": "run-out",
+      "trial": "roof-deck-design__bSFPP4Q",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip": "9612dd04ccf2c4d0538c045cf4c1cbafd082e69b"
+      },
+      "final_message": "4e912cb60b8db14eaaac1ca33bc2d83e47c5fd38",
+      "deleted": [],
+      "skipped": []
+    },
+    "seismic-diaphragm-shear": {
+      "run": "run-out",
+      "trial": "seismic-diaphragm-shear__B4R8kvj",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__structural_task6_seismic_diaphragm_shear__blind/output/submission.zip": "afec6306164cc896ddf102b8818d601a6f26282d"
+      },
+      "final_message": "fb4649f704cbd5ffa9e84654d92e766317110d9f",
+      "deleted": [],
+      "skipped": []
     }
   }
 }

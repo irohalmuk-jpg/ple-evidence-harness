@@ -1,0 +1,34 @@
+# Best-effort deliverable (harness fallback)
+
+Written after fix rounds so the grader reads a real file instead of nothing. Work is incomplete.
+
+## Summary
+Based on my review of the attached files, here's what I have to work with:
+
+**From Fill_Placement_Records_BlockA_SlabOnGrade.xlsx:**
+- Item 054 on verification register for Birchwood Village Expansion, Package A
+- Slab-on-grade fill compaction testing by Vantree on 07/08/2026
+- Field Density Report SF-26-0708 issued 07/09/2026 (covers Lift 6, tests FD-14 through FD-17)
+- Lifts 1-5 covered by FDR-BA-01 through FDR-BA-05 (3 tests/lift)
+- Governing proctor: Vantree Report VMT-25-0918-P04, ASTM D1557 Method C, γd,max = 128.4 pcf, wopt = 9.2%
+- Compaction acceptance basis: Specification Section 31 20 00, Article 3.4.B
+- 6 lifts, 8 in loose thickness, ~7.2 in compacted
+- Production test strip established 6 coverage passes of CS56B smooth-drum with pneumatic follow-pass
+
+**From Thelbridge_Materials_Acceptance_Record_TEMPLATE.docx:** House format for materials acceptance record
+
+Now I'll create the deliverable document:
+
+
+
+## Plan
+Partial plan (planner budget exhausted; verify against the task files before relying on it).
+
+Deliverables: as named in the task instruction; write a first version of each immediately, then improve.
+
+Evidence recorded while planning:
+(evidence ledger is empty)
+
+## Evidence ledger
+- E1: optimum moisture content (wopt) = 9.2 percent [Vantree Materials Testing Report VMT-25-0918-P04 ASTM D1557 Method C, γd,max = 128.4 pcf, wopt = 9.2%]
+- E2: nominal lift thickness = 8.0 in [Fill Placement and Grading Records - Block A Slab-on-Grade (RB-FPR-BA-2026) Nominal lift thickness 8 in loose]
