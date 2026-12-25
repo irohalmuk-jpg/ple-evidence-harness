@@ -1,4 +1,4 @@
-Now I understand the scope. Let me explore the guide specifications and other key documents.
+Now let me verify the .docx section content is correct:
 
 
-Evidence ledger: 0 sourced numeric claims. failure taxonomy: missing_deliverable=7, premature_stop=2 (total 9). tokens: plan 67,705 tok/9 calls, work 561,573 tok/34 calls, fix 164,218 tok/8 calls; total 793,496/800,000.
+Evidence ledger: 0 sourced numeric claims. failure taxonomy: missing_deliverable=6, premature_stop=2, tool_error=1 (total 9). tokens: plan 22,826 tok/4 calls, work 515,187 tok/40 calls, fix 259,233 tok/15 calls; total 797,246/800,000.
