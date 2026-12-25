@@ -169,6 +169,8 @@ class TestBriefAndReserve(unittest.TestCase):
         self.assertFalse(harness.reserve_due(10, 60, 10, 240, True))
         self.assertTrue(harness.reserve_due(45, 60, 10, 240, True))
         self.assertTrue(harness.reserve_due(10, 60, 180, 240, True))
+        self.assertTrue(harness.reserve_due(10, 60, 10, 240, True, token_fraction=0.45))
+        self.assertFalse(harness.reserve_due(10, 60, 10, 240, True, token_fraction=0.2))
         self.assertFalse(harness.reserve_due(59, 60, 239, 240, False))
 
     def test_read_file_offset_chunks(self):

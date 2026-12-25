@@ -46,9 +46,9 @@ MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "16000"))
 # Tool results are clipped hard and old ones compacted away (see
 # _compact): phase 3 prompts reached 25-28k tokens/call by resending
 # full tool output and ledger every call.
-RESULT_CHARS = int(os.environ.get("HARNESS_RESULT_CHARS", "6000"))
+RESULT_CHARS = int(os.environ.get("HARNESS_RESULT_CHARS", "3500"))
 PROMPT_CHAR_BUDGET = int(os.environ.get("HARNESS_PROMPT_CHAR_BUDGET",
-                                        "48000"))
+                                        "36000"))
 RETRY_WAITS = (5, 15, 30, 60, 120)
 MAX_NUDGES = 3
 # Hard per-stage ceilings: (model calls, tool calls, output tokens/call).
@@ -400,7 +400,7 @@ async def mcp_call(state: State, url: str, tool_name: str, args: dict) -> str:
 # ------------------------------------------------------------- agent loop
 PLANNER = """You plan an engineering task another engineer will carry out in a Linux container with no internet. Inspect the task files with your tools (bash starts in {workdir}); do not create or change files. You have a HARD call budget (stated in the task message): batch independent tool calls in one reply, keep tool output small (grep/head, never cat whole files), record_evidence ONCE per given numeric datum (source = file, locator = page/clause/table/JSON pointer), and stop exploring in time to write the plan -- a partial plan on time beats perfect exploration with no plan. Use lookup_clause for governing clauses. Then reply with the plan: each deliverable with exact path and format, required contents, data and method, clauses that govern it, and how to verify each key number."""
 
-WORKER = """You are an expert engineer working in a Linux container with no internet; bash starts in {workdir}. Follow the plan, correcting it where the files show it is wrong. Keep tool output small (grep/head/tail, never cat whole large files) and batch independent calls. Rules that are enforced deterministically: (1) record_evidence ONCE for EVERY numeric claim before it appears in a deliverable or your summary, with source + locator -- unsourced numbers fail the final gate, duplicates waste calls; (2) cite code clauses found via lookup_clause (document + clause id), never from memory; (3) run check_units on every derived quantity; (4) compute with code, not by hand; (5) a partial placeholder deliverable is already seeded -- overwrite it with a first real version early, then improve it, so a timeout still leaves a graded partial. Re-open each deliverable to check it. Finish by replying without a tool call: a short summary of each deliverable, its path, and the key results (only numbers already in the evidence ledger)."""
+WORKER = """You are an expert engineer working in a Linux container with no internet; bash starts in {workdir}. Follow the plan, correcting it where the files show it is wrong. Keep tool output small (grep/head/tail, never cat whole large files) and batch independent calls. Rules that are enforced deterministically: (1) record_evidence ONCE for EVERY numeric claim before it appears in a deliverable or your summary, with source + locator -- unsourced numbers fail the final gate, duplicates waste calls; (2) cite code clauses found via lookup_clause (document + clause id), never from memory; (3) run check_units on every derived quantity; (4) compute with code, not by hand; (5) FIRST REAL DELIVERABLE BY YOUR 8TH MODEL CALL: write the complete deliverable file(s) with every required section/file inside the zip, using best current numbers, BEFORE deep exploration -- then iterate in place. A run that explores first and writes last scores 0 (measured repeatedly); an imperfect early submission earns partial credit. Re-open each deliverable to check it. Finish by replying without a tool call: a short summary of each deliverable, its path, and the key results (only numbers already in the evidence ledger)."""
 
 VERIFIER = """You check an engineer's work in a Linux container (bash starts in {workdir}). You get the task, the plan, the summary, and the evidence ledger. Open every deliverable and check path, format, completeness, and key numbers (recompute; use check_units and lookup_clause). Do not create or change files. If everything holds, reply with the single word PASS. Otherwise reply with a numbered list of gaps, each prefixed with a taxonomy tag like [unit_error], [wrong_clause], [unsupported_claim], [missing_deliverable], [arithmetic], [misread_callout], [premature_stop], specific enough to fix."""
 
@@ -646,12 +646,14 @@ async def agent(state: State, messages: list[dict], tools: list[dict],
         if (stage in ("work", "fix") and not reserve_warned
                 and not forced and reserve_due(
                     calls, max_calls, tools_used, max_tools,
-                    not state.deliverable_written())):
+                    not state.deliverable_written(),
+                    token_fraction=(state.tokens.spent / state.tokens.total
+                                    if state.tokens.enabled else 0.0))):
             reserve_warned = True
             await session.log("deliverable reserve: exploration "
                               "budget spent, write now")
             messages.append({"role": "user", "content":
-                             "DELIVERABLE RESERVE: 75% of this "
+                             "DELIVERABLE RESERVE: exploration budget of this "
                              "stage is used and no deliverable file "
                              "has been written yet. Stop exploring. "
                              "The remaining steps are reserved for "
@@ -671,17 +673,20 @@ async def agent(state: State, messages: list[dict], tools: list[dict],
 
 
 def reserve_due(calls: int, max_calls: int, tools_used: int,
-                max_tools: int, needs_write: bool) -> bool:
-    """Last 25% of a work/fix stage is reserved for writing.
+                max_tools: int, needs_write: bool,
+                token_fraction: float = 0.0) -> bool:
+    """Writing reserve triggers on TOKENS, not just calls.
 
-    Artifacts run 51715786525 spent all 46 steps exploring and
-    never wrote the deliverable. Once 75% of calls or tool calls
-    are used with no contract file written, exploration stops.
+    Measured 25 Dec 2026: prompts ~25k tokens/call exhaust the
+    800k budget in ~34 work calls, so a 75%-of-60-calls reserve
+    never fired and usable zips were 360-byte fallbacks scoring 0.
+    Reserve at 45% of token budget or 50% of calls/tools.
     """
     if not needs_write:
         return False
-    return (calls >= max(1, int(max_calls * 0.75))
-            or tools_used >= max(1, int(max_tools * 0.75)))
+    return (token_fraction >= 0.45
+            or calls >= max(1, int(max_calls * 0.5))
+            or tools_used >= max(1, int(max_tools * 0.5)))
 
 
 def _conversation(system: str, session, prompt: str) -> list[dict]:
