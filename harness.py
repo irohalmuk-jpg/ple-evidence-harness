@@ -247,6 +247,14 @@ async def dispatch(state: State, name: str, args: dict) -> str:
         return ("error: DELIVERABLE RESERVE is active; exploration "
                 "tools are disabled until the primary deliverable "
                 "file is written. Write it now with write_file/bash.")
+    if getattr(state, "write_only", False) and name == "bash":
+        cmd = str(args.get("command") or "")
+        if not any(mark in cmd for mark in
+                   (">", "tee ", "zip", "cp ", "mv ", "mkdir",
+                    "python", "open(", ".write")):
+            return ("error: DELIVERABLE RESERVE is active; bash "
+                    "exploration is disabled. Use bash only to "
+                    "create/package the deliverable now.")
     try:
         if name == "bash":
             command = str(args["command"])
