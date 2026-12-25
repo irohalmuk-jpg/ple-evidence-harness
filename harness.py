@@ -143,7 +143,12 @@ class State:
         await self.seed_deliverables()
 
     def deliverable_written(self) -> bool:
-        return bool(self.written) or not self.deliverables
+        # Primary contract file specifically: writing an inner
+        # csv named in the plan must not cancel the write reserve
+        # while output/submission.zip is still the fallback
+        # (measured 25 Dec 2026 rerun, scores stayed 0).
+        return (not self.deliverables
+                or self.deliverables[0] in self.written)
 
     def contract_note(self) -> str:
         if not self.deliverables:
@@ -237,6 +242,11 @@ def _clip(text: str) -> str:
 
 async def dispatch(state: State, name: str, args: dict) -> str:
     session = state.session
+    if getattr(state, "write_only", False) and name in (
+            "read_file", "lookup_clause"):
+        return ("error: DELIVERABLE RESERVE is active; exploration "
+                "tools are disabled until the primary deliverable "
+                "file is written. Write it now with write_file/bash.")
     try:
         if name == "bash":
             command = str(args["command"])
@@ -650,6 +660,7 @@ async def agent(state: State, messages: list[dict], tools: list[dict],
                     token_fraction=(state.tokens.spent / state.tokens.total
                                     if state.tokens.enabled else 0.0))):
             reserve_warned = True
+            state.write_only = True
             await session.log("deliverable reserve: exploration "
                               "budget spent, write now")
             messages.append({"role": "user", "content":
