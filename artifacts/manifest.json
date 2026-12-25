@@ -73,6 +73,94 @@
       "final_message": "f393991434e7a532e3ce76533a28f9b11d188151",
       "deleted": [],
       "skipped": []
+    },
+    "wind-diaphragm-shear": {
+      "run": "run-out",
+      "trial": "wind-diaphragm-shear__gyM4GmT",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "6f42c34bd40e52dde9d073c62273ca89bab62018ebfd1c2eff14a56066cb0885",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__structural_task5_wind_diaphragm_shear__blind/output/submission.zip": "9265ddbc6ce5b7b4f85fb89617f0c29d23a02af1"
+      },
+      "final_message": "b474879635f2d59fcd47e2f2d95617044fd7f7a2",
+      "deleted": [],
+      "skipped": []
+    },
+    "division-26-specifications": {
+      "run": "run-out",
+      "trial": "division-26-specifications__YNkekiS",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "6f42c34bd40e52dde9d073c62273ca89bab62018ebfd1c2eff14a56066cb0885",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__electrical_task8_electrical_specs__blind/output/submission.zip": "5179e3562bb6b8f9e1fab05675937ead16513aa9"
+      },
+      "final_message": "35eb5e532baa6f26420c3840d3dd273d7635f437",
+      "deleted": [],
+      "skipped": []
+    },
+    "lv-cable-sizing": {
+      "run": "run-out",
+      "trial": "lv-cable-sizing__kHCR3kp",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "6f42c34bd40e52dde9d073c62273ca89bab62018ebfd1c2eff14a56066cb0885",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/electrical__lv_cable_sizing__blind/output/submission.zip": "09fba6e0596bac9e8ade47c9971d0bc822073e32"
+      },
+      "final_message": "0ec50624391d77da899cdbafa685758415f6050d",
+      "deleted": [],
+      "skipped": []
+    },
+    "footing-settlement-verification": {
+      "run": "run-out",
+      "trial": "footing-settlement-verification__jXBgkWP",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "6f42c34bd40e52dde9d073c62273ca89bab62018ebfd1c2eff14a56066cb0885",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/.ple-harness/checkpoint.json": "9370abfaa4ebdbdb3f876d7656f568ad1d533fc4",
+        "filesystem/.ple-harness/partial_summary.md": "5703fa609d2e04d1515edf238bc2417fc65db261",
+        "filesystem/Thelbridge_Verification_Memo_Item051_BlockC.docx": "af8fdb3f2bc9b59b627e2ec8dce6d2aad7f4ba7f",
+        "filesystem/Thelbridge_Verification_Memo_Item051_BlockC.docx.partial.md": "0b297363678c814da3f255f616ccae440909976e"
+      },
+      "final_message": "8ddf950b49db2f643c47e0eed2be5f5af4f8b833",
+      "deleted": [],
+      "skipped": []
+    },
+    "fire-test-validation-memo": {
+      "run": "run-out",
+      "trial": "fire-test-validation-memo__cQEoHV9",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "6f42c34bd40e52dde9d073c62273ca89bab62018ebfd1c2eff14a56066cb0885",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "app/files/.ple-harness/checkpoint.json": "23e7aff173698eea69baae098262dfd67062b12c",
+        "app/files/.ple-harness/partial_summary.md": "15e6d1db4addab989f2aa7a31ba70e94a1049d00"
+      },
+      "final_message": "890bb5d06202e9677ffdd8d515143cee919ebaf6",
+      "deleted": [],
+      "skipped": []
+    },
+    "foundation-strategy": {
+      "run": "run-out",
+      "trial": "foundation-strategy__nHPV7Ty",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "6f42c34bd40e52dde9d073c62273ca89bab62018ebfd1c2eff14a56066cb0885",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/dc_structural__foundation_strategy__blind/output/submission.zip": "00faebb81e31638c19084f901a26b417f76bf52c"
+      },
+      "final_message": "59f5c0c5f57e6006298a39a307092165f027d87d",
+      "deleted": [],
+      "skipped": []
     }
   }
 }
