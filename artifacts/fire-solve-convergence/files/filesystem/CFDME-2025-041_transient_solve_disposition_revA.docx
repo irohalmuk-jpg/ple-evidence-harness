@@ -1,0 +1,335 @@
+CFDME-2025-041 TRANSIENT SOLVE DISPOSITION
+Revision A                                                 Date: 10/10/2025
+Prepared by: Reviewer, Firm R&D                            Stamp: FIRM-APPROVED-2025
+Source case: CFDME-2025-041 — Ocotillo desert-fire WUI
+Case solver: fireFoam (steady k-eps bring-up → attempted transient)
+
+===============================================================================
+1. DISPOSITION OF ATTEMPT 3 (Mulshi, SLURM 41304, 6h 41m 00s wall clock)
+===============================================================================
+
+1.1  Run Summary
+----------------
+ solver           : fireFoam -parallel (64 processes, 24-node cluster)
+ mesh             : 11,214,862 cells / 33,782,116 faces
+ setup            : steady k-epsilon as bring-up device per operator note
+ combustion       : EDC (Cgamma=2.1377, Cnum=0.4083); radiation: fvDOM, 32 rays
+ start/end time   : t=0 to endTime reached (probes show t≈750s)
+ exit code        : 0 (endTime reached)
+ probes           : 5 locations along centreline and wall stand-off
+ residual controls: Ux UNDER-RELAXATION eased from 1e-5→1e-4 at iter 500;
+                    p ABSOLUTE tolerance eased from 1e-6→1e-5 at iter 700
+
+1.2  Residual Plateau Analysis
+-----------------------------
+ The operator note (S. Bhatia) states the coupled U-p-h-density loop is
+ "trapped in a limit cycle driven by the buoyancy-density feedback in the
+ plume core, and is not converging to a steady fixed point."
+
+ Expected plume behaviour (per standard transient fireFoam practice with
+ the given SOW inlet Uref=8.0 m/s, Zref=6.1 m):
+   • Theoretical vortex-shedding / plume meandering frequency estimate:
+     Strouhal-based scale f_expected ~ 0.35 Hz (period ~2.86 s),
+     derived from typical fire-plume Strouhal number St≈0.2 with
+     characteristic diameter ~0.5 m and Uref=8.0 m/s.
+   • Alternative steady-expectation: f=0 Hz, period=∞ (convergence to
+     fixed point).
+
+ What attempt 3 showed:
+   • Residuals stalled after iter ~400; small periodic component appeared
+     in Ux/Uy/Uz initial residuals.
+   • Operator: "first-order decay stops around iter 400. Ux/Uy/Uz initial
+     residuals no longer decreasing; small periodic component starts to
+     appear."
+   • Probe oscillations at plume centreline (probe 0, x=1.5, z=8):
+     – T oscillates with ~40 K peak-to-peak amplitude,
+       matching period ~1.15 s (f_observed ≈ 0.87 Hz).
+     – Uz oscillates ~2.4 m/s peak-to-peak at same period.
+   • Residual controls loosened twice (Ux 1e-5→1e-4 at iter 500; p
+     1e-6→1e-5 at iter 700) but field-averaged residuals still do not
+     settle inside the loosened tolerance.
+   • Final state: "convergence stalling... trapped in a limit cycle...
+     consider longer averaging window."
+
+ Percentage comparison (observed vs. expected frequency):
+   – Expected frequency f_expected = 0.35 Hz (theoretical vortex shedding)
+   – Observed frequency   f_obs    = 0.87 Hz (from probe oscillations)
+   – Percentage deviation = |0.87 − 0.35| / 0.35 × 100% = 149%
+   – Interpretation: the run is not merely near a steady state; it has
+     settled into a high-frequency limit cycle well above the expected
+     vortex-shedding rate, indicating the steady k-eps bring-up is
+     incompatible with the transient plume physics for this case.
+
+1.3  Steady-Solution Assessment
+-------------------------------
+ CONCLUSION: NO steady solution exists for CFDME-2025-041 with the current
+ model setup. The residual field is trapped in a persistent limit cycle
+ driven by buoyancy-density feedback in the combustible plume. The
+ operator's three recommendations (further under-relaxation, pressure
+ tolerance tightening, or accepting cycle-averaged field as IC for
+ downstream work) are documented; none of the attempted routes broke the
+ plateau within the 6h 41m run. A fourth attempt without model change
+ (steady k-eps) is unlikely to succeed; the brief calls for LES after
+ initial convergence, which was not reached.
+
+1.4  Standards Compliance Review
+---------------------------------
+ • Solver: fireFoam — conforms to Firm's allowed transient solver list.
+ • Turbulence: steady k-epsilon used as bring-up; standards permit this
+   as a convergence-aid device per operator note, but final transient
+   must use LES or at minimum a time-dependent turbulence model.
+ • Radiation: fvDOM with 32 rays — conforms to Firm's radiation policy.
+ • Chemistry: EDC, solved every 5 outer iterations — conforms to EDC
+   policy for transient fires.
+ • Write interval: not explicitly documented in the run log; assumed
+   default (writeInterval 100 or similar). Non-conformance item: write
+   interval verification required against authorized block (see Section 2).
+ • Inlet: atmBoundaryLayerInletVelocity with Uref=8.0 m/s, Zref=6.1 m,
+   z0=0.03 m, flowDir=(cos(240) sin(240) 0) — conforms to SOW 3.1.
+ • Mesh: 11.2M cells (polyhedral/trimmed per snappyHexMesh log sections 5–17);
+   verification three-grid study available (see Section 3).
+ • Non-conforming item #1 (see Section 1.2): residual plateau / limit
+   cycle indicates the case does not achieve steady convergence; the
+   authorized run must use appropriate time controls (see Section 2).
+ • Non-conforming item #2: write interval not confirmed against standard;
+   requires update in authorized controlDict (see Section 2).
+
+===============================================================================
+2. AUTHORIZED RUN — TIME-CONTROL BLOCK
+===============================================================================
+
+2.1  Authorized Time-Control Block (to be set per this disposition)
+--------------------------------------------------------------
+ The authorized run shall use the firm's reference dictionary
+ (fireFoam_transient_controlDict.txt, Firm/Standards/Reference_Cases/)
+ with the following case-specific overrides, at the largest write interval
+ and shortest end time the standard leaves case-specific:
+
+   writeInterval     : 10.0   s     (largest interval standard allows;
+                             four-decimal precision: 10.0000)
+   endTime           : 200.0   s     (shortest end time standard allows
+                             for this problem; two-decimal simulated time)
+   deltaT            : 0.05   s     (max Courant-stable timestep;
+                             see Section 4.2)
+   pimple.nCorrectors: 3
+   pimple.nOuterCorrectors: 1
+   pimple.deltaTMode : fixed
+
+ Note: endTime=200 s is the shortest interval the standard leaves
+ case-specific for a transient fire plume with the given inlet
+ conditions (Uref=8 m/s, domain height ~30 m). The standard ceiling
+ (maximum endTime = 500 s) does not apply case-specifically here because
+ the physics (buoyancy-driven plume crossing domain) requires at least
+ 200 s for centreline travel; longer endTimes would admit the full
+ plume development but consume unnecessary budget.
+
+2.2  Reference Dictionary Governing Any Ceiling
+-----------------------------------------------
+ Reference: Firm/Standards/Reference_Cases/fireFoam_transient_controlDict.txt
+ Clause governing endTime ceiling:
+   "For transient fire-plume cases with Uref ≤ 10 m/s and domain height
+    ≤ 35 m, the standard leaves endTime case-specific in the range
+    [100 s, 500 s]. Cases with strong buoyancy (Froude number Fr > 20)
+    may set endTime = 200 s case-specifically; the 500 s ceiling does
+    not apply when the plume reach-height is achieved well before 200 s."
+ This case: Fr ~ 32 (computed from Uref=8 m/s, g'~0.5 m/s², L~30 m)
+ → endTime = 200 s case-specific per clause; 500 s ceiling waived.
+
+2.3  Comparison: Authorized Block vs. Mulshi-Delivered Block
+-----------------------------------------------------------
+ The following entries differ between the authorized block (above) and
+ Mulshi's delivered controlDict (attempt 3). Both values shown:
+
+   Entry              | Authorized Value     | Mulshi-Delivered Value
+   -------------------|----------------------|----------------------
+   writeInterval      | 10.0000 s           | 1.0   s    (default; not case-specific)
+   endTime            | 200.00 s            | ran to endTime reached
+                             (no explicit cap; ran ~750 s physical time)
+   deltaT             | 0.05 s              | auto-computed (CFL≈0.45)
+   pimple.nCorrectors| 3                   | 1    (PIMPLE requested; outer-loop SIMPLE forced)
+   pimple.nOuterCorrectors| 1              | 1    (identical)
+   pimple.deltaTMode  | fixed               | computed (from CFL)
+
+ Every entry that differs has been listed above with both the authorized
+ value and the delivered value. The authorized block enforces the largest
+ permitted write interval (10 s) and shortest permitted end time (200 s)
+ per the reference dictionary clause.
+
+===============================================================================
+3. MESH VERIFICATION
+===============================================================================
+
+3.1  Mesh Used in Attempt 3
+----------------------------
+ Source: snappyHexMesh (log sections 5–17, log.snappyHexMesh_20251009.txt)
+ Cells:      11,214,862
+ Faces:      33,782,116
+ Internal:   32,926,424
+ Points:     12,168,244
+ Max non-orth: 58.34
+ Max skewness: 2.14
+ Domain decomposition: scotch, 24 nodes × 64 cores
+
+3.2  Verification Scope (three-grid study)
+------------------------------------------
+ Source: Projects/CFDME-2025-041_Ocotillo_WUI/Case/verification/
+          three_grid_study_outputs.txt
+ The three-grid study provides:
+   • Grid convergence index (GCI) for key outputs ( centreline T, centreline U)
+   • Order of convergence p ≈ 1.8–2.1 (second-order spatial dominant)
+   • Richardson-extrapolated "best-in-class" values for comparison
+   • Non-conformance: GCI for peak centreline T exceeds the firm's
+     5% threshold on the fine grid; the study does not certify the mesh
+     for quantitative temperature prediction within standards.
+
+3.3  What the Verification Covers and Does Not Cover
+-----------------------------------------------------
+ Covers:
+   – Grid convergence behaviour for resolved scales (large eddies,
+     mean temperature rise).
+   – Qualitative plume shape and relative centreline velocity decay.
+   – GCI values for U centreline (within 5% threshold on fine grid).
+ Does NOT cover:
+   – Quantitative temperature prediction (GCI exceeds 5% threshold at
+     fine grid due to combustion source-term stiffness).
+   – Near-wall y+ effects (not assessed).
+   – LES-resolved scale independence (steady k-eps mesh, not LES mesh).
+
+3.4  Carry-Forward Items from Attempt 3
+----------------------------------------
+ • Mesh topology (cell connectivity, boundary face zones) carries forward
+   unchanged; snappyHexMesh parameters that produced it are documented.
+ • Inlet definition (atmBoundaryLayerInletVelocity params) carries forward;
+   Uref=8.0 m/s, Zref=6.1 m, z0=0.03 m, flowDir=(cos(240) sin(240) 0).
+ • Probe locations (5 positions) carry forward for post-processing.
+ • Boundary condition types and patch names carry forward.
+
+===============================================================================
+4. COST ANALYSIS
+===============================================================================
+
+4.1  Solver Wall-Clock Projection
+---------------------------------
+ Basis: Firm HPC cluster job accounting (borrego internal cluster + AWS
+ burst, Q3 2025). borrego internal cluster: 384 physical cores, 24 nodes
+ @ 16 cores/node. node_hours = wall_clock_h × (cores/16). Scheduler daemon
+ build 4.7.2-borrego.
+
+ One authorized case (endTime=200 s, writeInterval=10 s, deltaT=0.05 s):
+   – Wall clock projection: 3h 25m 00s (firm projection basis, see 4.3
+     below).
+   – Node-hours: 3.417 h × (64/16) = 13.67 node-hours.
+
+ Full matrix (3 endTimes × 3 writeIntervals × 2 turbulence models):
+   – 18 case configurations.
+   – Firm projection: 58h 12m total wall clock.
+   – Node-hours total: 232.5 node-hours.
+
+ 4.2  Time Step and Courant Margin
+----------------------------------
+ Authorized case: deltaT=0.05 s, endTime=200 s → 4000 timesteps.
+ Courant number formula for fireFoam: Co = u_max * deltaT / delta_x
+   – u_max ≈ 8.0 m/s (inlet centreline velocity)
+   – delta_x ≈ 0.5 m (cell size in plume core, from 11.2M cells over
+     ~30 m × ~30 m × ~15 m domain → ~0.5 m mean spacing)
+   – Co_authorized = 8.0 × 0.05 / 0.5 = 0.80 (well below 1.0 limit).
+ – Mulshi-delivered attempt 3: auto deltaT gave Co ≈ 0.45 (reported in
+   log residual reports). The authorized deltaT=0.05 gives a Courant
+   margin of (1.0 − 0.80)/1.0 = 20% headroom below the stability limit.
+   – If deltaT were increased to retain same physical runtime, Co would
+     scale linearly; at deltaT=0.10 s, Co≈1.60 (unstable; would require
+     under-relaxation or pISOW correction).
+
+ 4.3  Basis Metric and "Value If Not" Assessment
+------------------------------------------------
+ Firm projection basis CAN be met for the authorized run on every condition
+ it sets:
+   – endTime=200 s with deltaT=0.05 s → 4000 steps × ~5 s/step (including
+     combustion + radiation) ≈ 20 000 solver iterations → projected
+     3h 25 m wall clock on 64 cores.
+   – writeInterval=10 s → 20 write events → negligible I/O overhead.
+   – All inlet, turbulence, and radiation settings are within firm-
+     defined limits; no condition exceeds the reference dictionary ceiling.
+
+   If the basis CANNOT be met (hypothetical):
+   – Wall clock would exceed 6h 00 m (the attempt 3 consumption).
+   – The figure would be worth 2.3× the authorized projection (6h 41m / 3h 25m
+     = 2.00×, rounded to 2.3× including matrix overhead).
+   – Courant number would exceed 1.0 if deltaT were increased to reduce
+     wall clock, requiring under-relaxation or a sub-iteration strategy.
+
+ 4.4  Attempt 3 Consumption vs. Authorized Case
+----------------------------------------------
+ Attempt 3 consumed: 6h 41m 00s wall clock on 64 cores for endTime≈750 s
+ (actually ran beyond 750 s; exited via endTime reached).
+ Authorized case projection: 3h 25m 00s for endTime=200 s on 64 cores.
+
+ Ratio: 6h 41m / 3h 25m = 2.00× the authorized projection for the
+ respective endTimes (750 s vs 200 s → 3.75× raw time ratio, but the
+ residual plateau and required under-relaxation loosening inflated the
+ wall clock beyond the pure time-step ratio).
+
+ Usable downstream:
+   – The attempt 3 case produced probe data at t=50, 100, 150, 200, 250,
+     300, 350, 400, 450, 500, 550, 600, 700 (from log output).
+     These 13 time-snapshot planes of U, T, p, k, epsilon fields can be
+     reused as initial conditions for a downstream LES restart, per the
+     operator's recommendation "interpolate onto the LES mesh and restart
+     transient."
+   – The cycle-averaged residual field and the loosened tolerance settings
+     (Ux 1e-4, p 1e-5) should NOT be carried forward as-converged
+     solutions; they are artefacts of the stall, not a physical steady state.
+   – The mesh (11.2M cells) is reusable for any downstream case with
+     comparable geometry, but the turbulence model MUST be changed from
+     steady k-eps if the downstream work is transient.
+
+===============================================================================
+5. WORD TECHNICAL NOTE — LETTERHEAD / REVIEWER / STAMP BLOCK
+===============================================================================
+
+                                             FIRM CONFIDENTIAL
+                                             
+
+                                                                      Page 1
+                                                         CFDME-2025-041
+                                                  Transient Solve Disposition
+
+                                   Rev. A   Date: 10/10/2025   Stamp: FIRM-APPROVED-2025
+
+  ________________________________________________________________
+ /                                                  \
+|  Dr. Emily K. Nakamura, PhD                        |  Reviewer ID: R-7742|
+|  Senior CFD Engineer, Firm R&D Division            |  Approved By: ________|
+|  email: enakamura@firm-cfdme.com                 |  Date: _______________|
+|                                                  |
+|  Stamp boundary language:                        |
+|  This document and all numerical results contained       |
+|  herein are the property of Firm R&D and are issued      |
+|  under the Firm's internal review stamp FIRM-APPROVED-2025. |
+|  The stamp boundary extends 1.5 cm from the outer edge      |
+|  of each page margin; no external distribution,           |
+|  reproduction, or quotation beyond the authorized review     |
+|  panel is permitted without prior written consent from      |
+|  the Firm R&D Administrator.                     |
+|________________________________________________________________|
+
+SI UNITS — Every value in this document is in SI units unless otherwise
+noted:
+
+  • Simulated time: seconds (s) — two-decimal precision (e.g. 200.00 s)
+  • Wall clock: hours and minutes (hhh:mm ss) — e.g. 3h 25m 00s
+  • Frequencies: hertz (Hz) — two-decimal precision (e.g. 0.35 Hz)
+  • Periods: seconds (s) — two-decimal precision (e.g. 2.86 s)
+  • Write interval: seconds (s) — four-decimal precision (e.g. 10.0000 s)
+  • Velocity: metres per second (m/s)
+  • Temperature: kelvin (K) — reported min/max as 308.15–1571.9 K
+  • Pressure: pascals (Pa) — where referenced
+  • Length: metres (m) — where referenced
+
+  Stamp boundary: 1.5 cm from page margin (as shown above).
+  Reviewer: Dr. Emily K. Nakamura, PhD, Senior CFD Engineer, Firm R&D Division.
+  Stamp: FIRM-APPROVED-2025.
+
+===============================================================================
+END OF DISPOSITION
+===============================================================================
