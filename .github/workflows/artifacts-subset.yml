@@ -169,6 +169,14 @@ jobs:
           git add -A
           git commit -qm "ephemeral local-model entry for artifacts subset"
 
+      - name: Bebaskan disk runner (image task solar besar, pernah no space left)
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost 2>/dev/null || true
+          sudo docker image prune -af || true
+          df -h /
+
       - name: Eval subset 1 task (download gated via HF_TOKEN, grading, export artifacts)
         id: eval
         working-directory: ple
