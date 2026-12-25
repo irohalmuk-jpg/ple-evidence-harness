@@ -125,8 +125,8 @@ jobs:
             echo "::error::Secret MODEL_API_KEY belum ada. Tambahkan kunci provider model di Settings > Secrets and variables > Actions."
             exit 1
           fi
-          if ! printf '%s' "${MODEL_NAME_INPUT}" | grep -Eq '^[A-Za-z0-9._-]+$'; then
-            echo "::error::model_name tidak valid (hanya huruf, angka, titik, strip, underscore)."
+          if ! printf '%s' "${MODEL_NAME_INPUT}" | grep -Eq '^[A-Za-z0-9._/@:-]+$'; then
+            echo "::error::model_name tidak valid (hanya huruf, angka, titik, strip, underscore, @, /, :)."
             exit 1
           fi
           if ! printf '%s' "${MODEL_BASE_URL_INPUT}" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$'; then
