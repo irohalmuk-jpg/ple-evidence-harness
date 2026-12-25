@@ -707,7 +707,13 @@ async def solve(session) -> str:
             break
         if not budget.can_start("verify", remaining):
             break
-        gaps: list[str] = []
+        # Deterministic deliverable gate first, always: a seeded
+        # checkpoint placeholder (or missing file) is not done, no
+        # matter what the summary or model verifier says. This is
+        # the kit smoke failure of 25 Dec 2026 (hello.txt left as
+        # placeholder after 38 requests).
+        gaps: list[str] = await checkpoint.deliverable_gaps(
+            session, session.workdir, state.deliverables)
         if _toggle("HARNESS_LEDGER_GATE"):
             gaps += state.ledger.verify_text(state.summary, task)
             gaps += [f"[unit_error] {w}"

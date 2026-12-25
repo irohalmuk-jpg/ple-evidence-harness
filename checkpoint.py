@@ -181,32 +181,97 @@ def placeholder_content(path: str, plan: str = "",
     return "\n".join(lines) + "\n"
 
 
+_PLACEHOLDER_MARKERS = (
+    "partial deliverable (checkpoint",
+    "partial checkpoint - work in progress",
+    '"status": "partial checkpoint',
+    "(to be completed by the worker)",
+    "file_description(('partial checkpoint')",
+    "'partial checkpoint'",
+)
+
+
+def is_placeholder(content) -> bool:
+    """True when ``content`` is our seeded checkpoint placeholder.
+
+    The smoke run (25 Dec 2026) finished with hello.txt still holding
+    the placeholder: the worker never overwrote it, and a checkpoint
+    refresh could also overwrite real content written via bash (the
+    write_file tool was the only path that un-seeded a path). Content
+    inspection, not bookkeeping, decides what may be refreshed and
+    what may be called done.
+    """
+    if isinstance(content, bytes):
+        content = content.decode("utf-8", "replace")
+    text = (content or "").strip()
+    if not text:
+        return False
+    low = text.lower()
+    if any(marker in low for marker in _PLACEHOLDER_MARKERS):
+        return True
+    # CSV placeholder: header only, or header + ledger rows with the
+    # exact seeded header and no other columns.
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if lines and lines[0].strip() == "id,claim,value,unit,source,locator":
+        # Header-only only: a seeded CSV with ledger rows is
+        # indistinguishable from real output, so never claim it.
+        return len(lines) <= 1
+    return False
+
+
+async def deliverable_gaps(session, workdir: str,
+                           paths: list[str]) -> list[str]:
+    """Deterministic done-gate: deliverables must hold real content.
+
+    Missing, empty, or still-placeholder files are gaps that force a
+    fix round; the model verifier's PASS cannot override them.
+    """
+    gaps: list[str] = []
+    for path in paths[:MAX_SEED]:
+        full = (path if path.startswith("/")
+                else posixpath.join(workdir, path))
+        try:
+            existing = await session.read_file(full)
+        except Exception:
+            existing = b""
+        if not existing.strip():
+            gaps.append(
+                f"[missing_deliverable] {path} is missing or empty; "
+                "write the real deliverable content the task asks for")
+        elif is_placeholder(existing):
+            gaps.append(
+                f"[missing_deliverable] {path} still contains only "
+                "the harness checkpoint placeholder, not the content "
+                "the task asks for; overwrite it with the real "
+                "deliverable now")
+    return gaps
+
+
 async def seed_deliverables(session, workdir: str, paths: list[str],
                             plan: str = "",
                             ledger_entries: list[dict] | None = None,
                             refresh: set[str] | None = None) -> list[str]:
     """Write placeholders for missing deliverables; return seeded paths.
 
-    ``refresh`` names placeholders we seeded earlier that may be
-    rewritten with fresher ledger state; anything else that already
-    exists (task stub or real worker output) is left untouched.
-    Binary formats get a ``<path>.partial.md`` sidecar instead of a
-    corrupt file at the deliverable path itself.
+    A placeholder is seeded only where the file is missing/empty, and
+    refreshed only while its current content is still our placeholder.
+    Real worker output -- however it was written, write_file or bash --
+    and task stubs are NEVER overwritten, including at the final
+    ``checkpoint("done")``. Binary formats get a ``<path>.partial.md``
+    sidecar instead of a corrupt file at the deliverable path itself.
     """
-    refresh = refresh or set()
     seeded: list[str] = []
     for path in paths[:MAX_SEED]:
         ext = path.rsplit(".", 1)[-1].lower()
         target = path + ".partial.md" if ext in _BINARY_EXTS else path
         full = (target if target.startswith("/")
                 else posixpath.join(workdir, target))
-        if target not in refresh:
-            try:
-                existing = await session.read_file(full)
-            except Exception:
-                existing = b""
-            if existing.strip():
-                continue  # never overwrite a stub or real output
+        try:
+            existing = await session.read_file(full)
+        except Exception:
+            existing = b""
+        if existing.strip() and not is_placeholder(existing):
+            continue  # never overwrite a stub or real output
         try:
             await session.write_file(
                 full, placeholder_content(target, plan, ledger_entries))

@@ -368,6 +368,37 @@ class TestEarlyDeliverable(unittest.TestCase):
         self.assertEqual(session.files["/app/output/report.md"],
                          "REAL OUTPUT")
 
+    def test_refresh_never_overwrites_real_output(self):
+        # Smoke regression: worker wrote via bash, so the path stayed
+        # in the seeded/refresh set; checkpoint refresh must still
+        # leave real content alone, even at checkpoint("done").
+        session = FakeSession()
+        asyncio.run(checkpoint.seed_deliverables(
+            session, "/app", ["hello.txt"], "plan", []))
+        session.files["/app/hello.txt"] = "Hello, world!\n"
+        seeded = asyncio.run(checkpoint.seed_deliverables(
+            session, "/app", ["hello.txt"], "plan v2", [],
+            refresh={"hello.txt"}))
+        self.assertEqual(session.files["/app/hello.txt"],
+                         "Hello, world!\n")
+        self.assertNotIn("hello.txt", seeded)
+
+    def test_deliverable_gaps_placeholder_missing_real(self):
+        session = FakeSession()
+        asyncio.run(checkpoint.seed_deliverables(
+            session, "/app", ["hello.txt"], "plan", []))
+        gaps = asyncio.run(checkpoint.deliverable_gaps(
+            session, "/app", ["hello.txt", "gone.md"]))
+        self.assertEqual(len(gaps), 2)
+        self.assertTrue(all("missing_deliverable" in g for g in gaps))
+        session.files["/app/hello.txt"] = "Hello, world!\n"
+        session.files["/app/gone.md"] = "# Real report\n"
+        self.assertEqual(asyncio.run(checkpoint.deliverable_gaps(
+            session, "/app", ["hello.txt", "gone.md"])), [])
+        self.assertTrue(checkpoint.is_placeholder(
+            checkpoint.placeholder_content("hello.txt", "plan", [])))
+        self.assertFalse(checkpoint.is_placeholder("Hello, world!\n"))
+
 
 class TestPromptCompaction(unittest.TestCase):
     def _history(self, tool_chars=20_000, rounds=11):
@@ -428,6 +459,37 @@ class TestSolveIntegration(unittest.TestCase):
         self.assertTrue(seen["seeded_before_worker"])
         self.assertIn("Partial plan", seen["plan"])
         self.assertIn("tokens:", final)
+
+    def test_done_refused_while_deliverable_is_placeholder(self):
+        # Kit smoke regression: worker claims done, hello.txt still
+        # holds the seeded placeholder. The deterministic gate must
+        # force a fix round instead of accepting done/verifier PASS.
+        session = FakeSession()
+        session.instruction = "Write hello.txt containing a greeting."
+        stages = []
+
+        async def fake_agent(state, messages, tools, wrap, final=False,
+                             **kw):
+            stage = kw.get("stage")
+            stages.append(stage)
+            if stage == "plan":
+                return ("Plan: write hello.txt with the greeting. "
+                        "Verify by re-opening hello.txt. " * 4)
+            if stage == "fix":
+                session.files["/app/hello.txt"] = "Hello, world!\n"
+                return "Fixed: hello.txt now holds the greeting."
+            if stage == "verify":
+                return "PASS"
+            return "Done, hello.txt written."  # work: writes nothing
+
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "test"}), \
+                mock.patch.object(harness, "agent", fake_agent):
+            asyncio.run(harness.solve(session))
+        self.assertIn("fix", stages)
+        self.assertEqual(session.files["/app/hello.txt"],
+                         "Hello, world!\n")
+        # Verifier only ran after the fix, never on the placeholder.
+        self.assertLess(stages.index("fix"), stages.index("verify"))
 
 
 if __name__ == "__main__":
