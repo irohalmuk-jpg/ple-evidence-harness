@@ -282,6 +282,23 @@
       "final_message": "fb4649f704cbd5ffa9e84654d92e766317110d9f",
       "deleted": [],
       "skipped": []
+    },
+    "shoring-design-verification": {
+      "run": "run-out",
+      "trial": "shoring-design-verification__RDBFNaA",
+      "ended": "ok",
+      "reward": 0.090164,
+      "tree": "a8ceae7bb529b4221c48047ee25dfb30efaece95c3fde78e93e9f32297403cca",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/.ple-harness/checkpoint.json": "3c642388ff99d45e728401ff71e8fdb8c0af502f",
+        "filesystem/.ple-harness/partial_summary.md": "bed0561fbcc1b6b0689586bd6a355a3a7e75cd01",
+        "filesystem/Thelbridge_Verification_Memo_Item048_BlockB.docx": "54bed0708407d235afaf1deb862e33e3f4e64e77",
+        "filesystem/Thelbridge_Verification_Memo_Item048_BlockB.docx.partial.md": "a086c5a00a545e78d36fb61511acef19698b315f"
+      },
+      "final_message": "fe3b4515d98b9ae0d92c91cfbee572f334b10e8c",
+      "deleted": [],
+      "skipped": []
     }
   }
 }
