@@ -104,15 +104,15 @@
     },
     "lv-cable-sizing": {
       "run": "run-out",
-      "trial": "lv-cable-sizing__kHCR3kp",
-      "ended": "ok",
-      "reward": 0.0,
-      "tree": "6f42c34bd40e52dde9d073c62273ca89bab62018ebfd1c2eff14a56066cb0885",
+      "trial": "lv-cable-sizing__cMnUwKM",
+      "ended": "ok; graded again from its deliverables",
+      "reward": 0.004156,
+      "tree": "c61c5c942ad5506701e5a3d7001c22b6371d2d03bdf9383a1cf47163fed65f9a",
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
-        "filesystem/electrical__lv_cable_sizing__blind/output/submission.zip": "09fba6e0596bac9e8ade47c9971d0bc822073e32"
+        "filesystem/electrical__lv_cable_sizing__blind/output/submission.zip": "b39def9f59730bce5766e206860b28766de03dc9"
       },
-      "final_message": "0ec50624391d77da899cdbafa685758415f6050d",
+      "final_message": "efe8f5bc9e34b06ed71ca6335e8833f107283683",
       "deleted": [],
       "skipped": []
     },
