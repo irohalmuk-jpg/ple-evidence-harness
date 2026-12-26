@@ -1,4 +1,4 @@
-Now I have the full Section 2 data. Let me also check the unit cost schedule:
+Let me read more of the estimate and check the existing partial memo:
 
 
-Evidence ledger: 0 sourced numeric claims. failure taxonomy: premature_stop=3, missing_deliverable=2 (total 5). tokens: plan 61,283 tok/9 calls, work 591,801 tok/16 calls, fix 171,267 tok/3 calls; total 824,351/800,000.
+Evidence ledger: 0 sourced numeric claims. failure taxonomy: tool_error=5, premature_stop=1, missing_deliverable=1 (total 7). tokens: plan 78,402 tok/7 calls, work 550,798 tok/17 calls, fix 159,103 tok/4 calls; total 788,303/800,000.
