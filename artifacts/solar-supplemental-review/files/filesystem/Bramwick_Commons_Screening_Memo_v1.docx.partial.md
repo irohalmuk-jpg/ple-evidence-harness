@@ -12,4 +12,5 @@ Evidence recorded while planning:
 (to be completed by the worker)
 
 ## Evidence ledger
-(no evidence recorded yet)
+- E1: Bramwick Commons Solar requested DER capacity = 1.8 MW [Bramwick_Commons_Screening_Memo_v1.docx, §2 paragraph 2, "1.8 MW requested"]
+- E2: ALN-214 minimum feeder load from AMI interval data = 1.1 MW [ALN-214_AMI_Interval_Load_Export.xlsx; Bramwick_Commons_Screening_Memo_v1.docx, §3 AMI data export, minimum identified at 1100 kW (2025-03-23 03:45:00); memo §3]

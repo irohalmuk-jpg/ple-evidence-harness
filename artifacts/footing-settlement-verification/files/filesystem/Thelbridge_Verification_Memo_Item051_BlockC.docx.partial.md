@@ -12,5 +12,4 @@ Evidence recorded while planning:
 (to be completed by the worker)
 
 ## Evidence ledger
-- E1: Cc (compression index) of clay beneath Block C spread footings = 0.28 - [Item 051 verification register comment, KGI-2024-0417 Rev.2 Verification Register — Package A, REGISTER sheet, Item 051]
-- E2: e0 (initial void ratio) of clay beneath Block C spread footings = 0.92 - [Item 051 verification register comment, KGI-2024-0417 Rev.2 Verification Register — Package A, REGISTER sheet, Item 051]
+- E1: Total predicted consolidation settlement for Block C clay layer = 5.43 in [Consolidation_Test_Data_D2435.xlsx; Calculation CB-GEO-007; Kelbrook Geotechnical Rev.2 ]
