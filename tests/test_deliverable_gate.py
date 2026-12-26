@@ -225,3 +225,43 @@ class ContractPriorityTest(unittest.TestCase):
                 f"## Expected output\n{inner}\n")
         paths = checkpoint.deliverable_contract(task)
         self.assertEqual(paths[0], "/filesystem/t/output/submission.zip")
+
+
+class BinaryFormatTest(unittest.TestCase):
+    """26 Dec 2026: fallback wrote markdown into .docx/.xlsx/.pdf."""
+
+    def test_fallback_binary_formats_are_real(self):
+        for ext in ("docx", "xlsx", "pptx", "pdf"):
+            data = checkpoint.fallback_content(
+                f"out/report.{ext}", "plan", "summary",
+                [{"id": "E1", "claim": "load", "value": 10,
+                  "unit": "kN", "source": "brief", "locator": "p1"}])
+            self.assertIsInstance(data, bytes, ext)
+            self.assertIsNone(
+                checkpoint.format_gap(f"out/report.{ext}", data), ext)
+
+    def test_text_in_binary_extension_is_gap(self):
+        for ext in ("docx", "xlsx", "pptx", "pdf", "zip"):
+            self.assertIsNotNone(checkpoint.format_gap(
+                f"out/report.{ext}", b"# markdown, not binary"), ext)
+
+    def test_zip_with_invalid_inner_xlsx_is_gap(self):
+        import io as _io
+        import zipfile as _zf
+        buf = _io.BytesIO()
+        with _zf.ZipFile(buf, "w") as zf:
+            zf.writestr("calc.xlsx", "# tiny fake spreadsheet")
+            zf.writestr("design_basis.md", "real text")
+        self.assertIsNotNone(checkpoint.format_gap(
+            "output/submission.zip", buf.getvalue()))
+
+    def test_zip_with_real_inner_files_passes(self):
+        import io as _io
+        import zipfile as _zf
+        buf = _io.BytesIO()
+        with _zf.ZipFile(buf, "w") as zf:
+            zf.writestr("calc.xlsx",
+                        checkpoint.xlsx_bytes("t", [["a", "1"]]))
+            zf.writestr("memo.pdf", checkpoint.pdf_bytes("t", "body"))
+        self.assertIsNone(checkpoint.format_gap(
+            "output/submission.zip", buf.getvalue()))
