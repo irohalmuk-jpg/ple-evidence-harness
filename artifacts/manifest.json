@@ -258,15 +258,15 @@
     },
     "roof-deck-design": {
       "run": "run-out",
-      "trial": "roof-deck-design__MtHoMQY",
+      "trial": "roof-deck-design__9kuEYtB",
       "ended": "ok",
-      "reward": 0.0,
-      "tree": "c61c5c942ad5506701e5a3d7001c22b6371d2d03bdf9383a1cf47163fed65f9a",
+      "reward": 0.042857,
+      "tree": "9d37e057251e614b816255b487e1b1d0a9b20e3a38272aca8153713e3a1e8b99",
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
-        "filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip": "a7727e643f9c1606c6c2e973dd141d2e7f8b1598"
+        "filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip": "55a76f0ef5ee31f2c053c53f8e5574e650740d3d"
       },
-      "final_message": "491cf1996964152a93370c44b3e835c28acbfe15",
+      "final_message": "edfd57dea91ec97c434c5edb790023f50f930728",
       "deleted": [],
       "skipped": []
     },
